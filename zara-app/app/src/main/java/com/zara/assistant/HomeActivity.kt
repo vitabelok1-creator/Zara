@@ -199,7 +199,7 @@ class HomeActivity : Activity() {
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Распознавание занято. Попробуй через секунду."
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Я не услышала речь. Попробуй снова."
                         else -> "Не получилось распознать речь. Код ошибки: $error"
-                    }
+                    })
                 }
                 override fun onResults(results: Bundle?) {
                     val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -262,7 +262,7 @@ class HomeActivity : Activity() {
                 if (query.isBlank()) {
                     setStatus("УТОЧНИ ЗАПРОС"); setTranscript("Скажи, какое видео нужно найти.")
                 } else runDeviceAction("Ищу видео на YouTube") {
-                    val url = "https://www.youtube.com/results?search_query=\u0024{Uri.encode(query)}"
+                    val url = "https://www.youtube.com/results?search_query=${Uri.encode(query)}"
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
             }
