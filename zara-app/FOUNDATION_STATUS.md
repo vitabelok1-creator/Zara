@@ -54,3 +54,12 @@
 
 ## Current limitations
 This version executes a small, explicit set of safe commands locally. It is not yet a general AI agent and cannot tap arbitrary controls inside other apps. Voice recognition depends on the Android speech recognition service. The floating window is introduced in 0.5.0. Version 0.6.0 connects its waveform to the audio-level callbacks from the foreground activity's speech recognizer. The floating window is still only a status surface and does not itself keep the microphone listening. Always-on wake phrase detection is not included yet. Live partial transcript availability depends on the Android speech recognition provider; some providers may only return a final result.
+
+
+## Version 0.7.0 — background wake-word foundation
+- Added a user-started microphone foreground service with an ongoing notification and Stop action.
+- Added first-run download and extraction of the Russian Vosk small model (approximately 45 MB).
+- Added local keyword recognition for «Зара».
+- The service must be started from the visible app after microphone permission is granted; Android microphone foreground-service rules apply.
+- This stage detects the wake phrase and updates the notification. It does not yet capture and execute the spoken command after the wake phrase; that is the next stage.
+- Device behavior, Xiaomi battery restrictions, recognition accuracy, and model download require on-device testing.
