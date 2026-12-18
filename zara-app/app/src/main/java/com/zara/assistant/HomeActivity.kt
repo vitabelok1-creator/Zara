@@ -210,9 +210,7 @@ class HomeActivity : Activity() {
         addDrawerItem(drawer, "⌂", "Главная") { closeDrawer(root, overlay, drawer) }
         addDrawerItem(drawer, "▦", "Функции") {
             root.removeView(overlay); drawerRoot = null
-            android.app.AlertDialog.Builder(this).setTitle("Возможности Zara")
-                .setMessage("Открытие приложений\nПоиск видео и информации\nНажатия и ввод текста\nПрокрутка и навигация\nГолосовое управление в фоновом режиме")
-                .setPositiveButton("Закрыть", null).show()
+            showFeaturesScreen()
         }
         addDrawerItem(drawer, "◉", "Фоновый режим") {
             root.removeView(overlay); drawerRoot = null
@@ -236,9 +234,7 @@ class HomeActivity : Activity() {
         }
         addDrawerItem(drawer, "ⓘ", "О приложении") {
             root.removeView(overlay); drawerRoot = null
-            android.app.AlertDialog.Builder(this).setTitle("Zara")
-                .setMessage("Версия 1.0.1\nГолосовой помощник для Android. Некоторые действия зависят от разрешений и ограничений системы.")
-                .setPositiveButton("Закрыть", null).show()
+            showAboutScreen()
         }
 
         val spacer = View(this)
@@ -304,29 +300,154 @@ class HomeActivity : Activity() {
             }.start()
     }
 
-    private fun showSettingsDialog() {
-        val wakeActive = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
-        val accessibilityEnabled = isZaraAccessibilityEnabled()
-        val overlayAllowed = Settings.canDrawOverlays(this)
-        val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val details = "Фоновое прослушивание: " + (if (wakeActive) "включено" else "выключено") +
-            "\nУправление приложениями: " + (if (accessibilityEnabled) "разрешено" else "не включено") +
-            "\nПлавающее окно: " + (if (overlayAllowed) "разрешено" else "нужно разрешение") +
-            "\nУведомления: " + (if (notificationsAllowed) "разрешены" else "не разрешены") +
-            "\nРаспознавание ключевой фразы: Vosk, локально" +
-            "\n\nAndroid и настройки энергосбережения могут ограничивать фоновую работу."
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Настройки Zara")
-            .setMessage(details)
-            .setPositiveButton("Спец. возможности") { _, _ ->
+    private fun showSettingsScreen() {
+        val wake = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
+        val overlay = Settings.canDrawOverlays(this)
+        val notifications = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val accessibility = isZaraAccessibilityEnabled()
+        showAppScreen("Настройки", "Управляй работой и разрешениями Zara") {
+            addScreenCard("Фоновое прослушивание", if (wake) "Включено · Zara ждёт ключевую фразу" else "Выключено · включи, чтобы звать Zara голосом", if (wake) "Остановить" else "Включить") {
+                if (wake) {
+                    stopService(Intent(this@HomeActivity, WakeWordService::class.java))
+                    getSharedPreferences("zara_wake", MODE_PRIVATE).edit().putBoolean("active", false).apply()
+                    setStatus("ФОНОВОЕ ПРОСЛУШИВАНИЕ ВЫКЛЮЧЕНО")
+                    setTranscript("Фоновый режим остановлен.")
+                } else requestWakeWordService()
+            }
+            addScreenCard("Специальные возможности", if (accessibility) "Разрешены · Zara может нажимать и вводить текст" else "Не включены · нужны для управления экраном", "Открыть настройки") {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            .setNeutralButton("Разрешение окна") { _, _ ->
+            addScreenCard("Плавающее окно", if (overlay) "Разрешено" else "Нужно разрешение на показ поверх приложений", "Настроить") {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
-            .setNegativeButton("Закрыть", null)
-            .show()
+            addScreenCard("Уведомления", if (notifications) "Разрешены" else "Не разрешены · нужны для видимого статуса фоновой работы", "Настроить") {
+                if (Build.VERSION.SDK_INT >= 26) startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+            addScreenCard("Микрофон", if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "Разрешён" else "Не разрешён", "Настроить") {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+            addScreenCard("Энергосбережение", "Android может ограничивать фоновую работу. Проверь настройки батареи для Zara.", "Открыть настройки приложения") {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        }
+    }
+
+    private fun showFeaturesScreen() {
+        showAppScreen("Возможности", "Что Zara умеет сейчас") {
+            addScreenCard("Голосовые команды", "Распознаёт русскую речь и выполняет поддерживаемые команды.")
+            addScreenCard("Приложения и поиск", "Открывает YouTube и Chrome, ищет видео и информацию в интернете.")
+            addScreenCard("Управление экраном", "Нажатия, ввод текста и прокрутка. Требуется разрешение специальных возможностей.", "Настроить") {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            addScreenCard("Фоновая активация", "Локальное распознавание ключевой фразы «Зара».", "Настроить") { showSettingsScreen() }
+            addScreenCard("Плавающая панель", "Показывает состояние Zara поверх других приложений.", "Включить") { requestFloatingPanel() }
+        }
+    }
+
+    private fun showAboutScreen() {
+        showAppScreen("О приложении", "Zara · версия 1.0.3") {
+            addScreenCard("Голосовой помощник", "Zara помогает выполнять команды на Android: открывать приложения, искать информацию и управлять доступными элементами интерфейса.")
+            addScreenCard("Приватность", "Ключевая фраза распознаётся локальной моделью Vosk. Для некоторых поисковых запросов используется интернет.")
+            addScreenCard("Ограничения Android", "Некоторые действия недоступны из-за ограничений системы или конкретных приложений.")
+        }
+    }
+
+    private fun showAppScreen(title: String, subtitle: String, content: android.widget.LinearLayout.() -> Unit) {
+        val dialog = android.app.Dialog(this)
+        val page = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(25, 12, 39), Color.rgb(8, 6, 13))).apply {
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), Color.rgb(91, 54, 122))
+            }
+        }
+        val header = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(218, 183, 248))
+            background = makeSurface(15)
+            animateOnTouch()
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(back, android.widget.LinearLayout.LayoutParams(dp(48), dp(48)))
+        val titles = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        titles.addView(TextView(this).apply {
+            text = title
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        titles.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 12f
+            setTextColor(Color.rgb(177, 154, 195))
+        })
+        header.addView(titles, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(header, android.widget.LinearLayout.LayoutParams(-1, dp(58)))
+        val scroll = android.widget.ScrollView(this)
+        val cards = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(0, dp(14), 0, dp(8))
+        }
+        cards.content()
+        scroll.addView(cards)
+        page.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+        dialog.setContentView(page)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(resources.displayMetrics.widthPixels - dp(28), resources.displayMetrics.heightPixels - dp(90))
+    }
+
+    private fun android.widget.LinearLayout.addScreenCard(
+        title: String,
+        description: String,
+        actionLabel: String? = null,
+        action: (() -> Unit)? = null
+    ) {
+        val card = android.widget.LinearLayout(this@HomeActivity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = makeSurface(17)
+        }
+        card.addView(TextView(this@HomeActivity).apply {
+            text = title
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(240, 226, 250))
+        })
+        card.addView(TextView(this@HomeActivity).apply {
+            text = description
+            textSize = 12f
+            setTextColor(Color.rgb(178, 160, 191))
+            setPadding(0, dp(5), 0, if (actionLabel == null) 0 else dp(11))
+        })
+        if (actionLabel != null && action != null) {
+            val button = TextView(this@HomeActivity).apply {
+                text = actionLabel + "   ›"
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(222, 194, 248))
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), 0, dp(10), 0)
+                background = makeSurface(12, true)
+                animateOnTouch()
+                setOnClickListener { action() }
+            }
+            card.addView(button, android.widget.LinearLayout.LayoutParams(-1, dp(42)))
+        }
+        val params = android.widget.LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = dp(10)
+        addView(card, params)
     }
 
     private fun isZaraAccessibilityEnabled(): Boolean {
