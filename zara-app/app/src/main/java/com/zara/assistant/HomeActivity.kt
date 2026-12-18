@@ -25,6 +25,8 @@ class HomeActivity : Activity() {
     private val requestAudioPermission = 1001
     private val requestOverlayPermission = 1002
     private val requestNotificationPermission = 1003
+    private val requestWakePermission = 1004
+    private var pendingWakeStart = false
     private var pendingPanelStart = false
     private var panelActive = false
     private var currentAudioLevel = 0f
@@ -53,6 +55,19 @@ class HomeActivity : Activity() {
             }
         }
         root.addView(settings, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END))
+        val wakeButton = TextView(this).apply {
+            text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)) "ФОН ВКЛ" else "ФОН"
+            textSize = 11f; letterSpacing = 0.08f
+            setTextColor(Color.rgb(205, 166, 235)); gravity = Gravity.CENTER
+            setOnClickListener {
+                val active = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
+                if (active) {
+                    stopService(Intent(this@HomeActivity, WakeWordService::class.java))
+                    text = "ФОН"
+                } else requestWakeWordService()
+            }
+        }
+        root.addView(wakeButton, FrameLayout.LayoutParams(dp(88), dp(52), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         val panelButton = TextView(this).apply {
             text = "ОКНО"; textSize = 11f; letterSpacing = 0.08f
             setTextColor(Color.rgb(205, 166, 235)); gravity = Gravity.CENTER
@@ -99,6 +114,32 @@ class HomeActivity : Activity() {
             bottomMargin = dp(34)
         })
         setContentView(root)
+    }
+
+    private fun requestWakeWordService() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeStart = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestNotificationPermission)
+            return
+        }
+        requestWakeMicrophonePermission()
+    }
+
+    private fun requestWakeMicrophonePermission() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestWakePermission)
+            return
+        }
+        val serviceIntent = Intent(this, WakeWordService::class.java).apply { action = WakeWordService.ACTION_START }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+            setStatus("ФОНОВОЕ ПРОСЛУШИВАНИЕ ЗАПУЩЕНО")
+            setTranscript("Зара слушает ключевую фразу. Остановить можно кнопкой «ФОН» или из уведомления.")
+        } catch (_: Exception) {
+            setStatus("НЕ УДАЛОСЬ ЗАПУСТИТЬ ФОН")
+            setTranscript("Android не разрешил запустить микрофонный сервис. Открой Zara и попробуй снова.")
+        }
     }
 
     private fun requestFloatingPanel() {
@@ -305,8 +346,25 @@ class HomeActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == requestNotificationPermission) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && pendingPanelStart) {
-                requestOverlayAndStart()
+            if (pendingPanelStart && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) requestOverlayAndStart()
+            pendingPanelStart = false
+            if (pendingWakeStart) requestWakeMicrophonePermission()
+        }
+        if (requestCode == requestWakePermission) {
+            pendingWakeStart = false
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                val serviceIntent = Intent(this, WakeWordService::class.java).apply { action = WakeWordService.ACTION_START }
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+                    setStatus("ФОНОВОЕ ПРОСЛУШИВАНИЕ ЗАПУЩЕНО")
+                    setTranscript("Зара слушает ключевую фразу. Остановить можно кнопкой «ФОН» или из уведомления.")
+                } catch (_: Exception) {
+                    setStatus("НЕ УДАЛОСЬ ЗАПУСТИТЬ ФОН")
+                    setTranscript("Android не разрешил запустить микрофонный сервис.")
+                }
+            } else {
+                setStatus("НУЖЕН ДОСТУП К МИКРОФОНУ")
+                setTranscript("Разреши Zara использовать микрофон для фонового прослушивания.")
             }
         }
         if (requestCode == requestAudioPermission) {
@@ -315,6 +373,16 @@ class HomeActivity : Activity() {
                 setStatus("НУЖЕН ДОСТУП К МИКРОФОНУ")
                 setTranscript("Разреши Zara использовать микрофон в настройках приложения.")
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val prefs = getSharedPreferences("zara_wake", MODE_PRIVATE)
+        if (prefs.getBoolean("wake_detected", false)) {
+            setStatus("Я УСЛЫШАЛА «ЗАРА»")
+            setTranscript("Фоновое распознавание ключевого слова сработало. Приём команды после активации появится в следующем этапе.")
+            prefs.edit().putBoolean("wake_detected", false).apply()
         }
     }
 
