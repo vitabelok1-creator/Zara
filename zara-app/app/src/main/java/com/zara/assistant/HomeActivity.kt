@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -22,6 +23,10 @@ import java.util.Locale
 
 class HomeActivity : Activity() {
     private val requestAudioPermission = 1001
+    private val requestOverlayPermission = 1002
+    private val requestNotificationPermission = 1003
+    private var pendingPanelStart = false
+    private var panelActive = false
     private var speechRecognizer: SpeechRecognizer? = null
     private lateinit var status: TextView
     private lateinit var transcript: TextView
@@ -46,6 +51,14 @@ class HomeActivity : Activity() {
             }
         }
         root.addView(settings, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END))
+        val panelButton = TextView(this).apply {
+            text = "ОКНО"; textSize = 11f; letterSpacing = 0.08f
+            setTextColor(Color.rgb(205, 166, 235)); gravity = Gravity.CENTER
+            setOnClickListener {
+                if (panelActive) stopFloatingPanel() else requestFloatingPanel()
+            }
+        }
+        root.addView(panelButton, FrameLayout.LayoutParams(dp(76), dp(52), Gravity.TOP or Gravity.START))
         val halo = View(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(24, 174, 92, 255)) }
             elevation = dp(8).toFloat()
@@ -85,10 +98,70 @@ class HomeActivity : Activity() {
         setContentView(root)
     }
 
+    private fun requestFloatingPanel() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingPanelStart = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestNotificationPermission)
+            return
+        }
+        requestOverlayAndStart()
+    }
+
+    private fun requestOverlayAndStart() {
+        if (!Settings.canDrawOverlays(this)) {
+            pendingPanelStart = true
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(intent, requestOverlayPermission)
+            return
+        }
+        val intent = Intent(this, FloatingPanelService::class.java).apply {
+            action = FloatingPanelService.ACTION_UPDATE
+            putExtra(FloatingPanelService.EXTRA_STATUS, status.text.toString())
+            putExtra(FloatingPanelService.EXTRA_TEXT, transcript.text.toString())
+        }
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        panelActive = true
+    }
+
+    private fun stopFloatingPanel() {
+        stopService(Intent(this, FloatingPanelService::class.java))
+        panelActive = false
+    }
+
+    private fun publishPanel() {
+        if (!panelActive) return
+        val intent = Intent(this, FloatingPanelService::class.java).apply {
+            action = FloatingPanelService.ACTION_UPDATE
+            putExtra(FloatingPanelService.EXTRA_STATUS, status.text.toString())
+            putExtra(FloatingPanelService.EXTRA_TEXT, transcript.text.toString())
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        } catch (_: Exception) {}
+    }
+
+    private fun setStatus(value: CharSequence) {
+        status.text = value
+        publishPanel()
+    }
+
+    private fun setTranscript(value: CharSequence) {
+        transcript.text = value
+        publishPanel()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestOverlayPermission && pendingPanelStart) {
+            pendingPanelStart = false
+            if (Settings.canDrawOverlays(this)) requestOverlayAndStart()
+        }
+    }
+
     private fun beginVoiceInput() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.text = "РАСПОЗНАВАНИЕ НЕДОСТУПНО"
-            transcript.text = "На телефоне не найден сервис распознавания речи."
+            setStatus("РАСПОЗНАВАНИЕ НЕДОСТУПНО")
+            setTranscript("На телефоне не найден сервис распознавания речи.")
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -102,15 +175,15 @@ class HomeActivity : Activity() {
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    status.text = "СЛУШАЮ..."; transcript.text = "Говори по-русски"; listenButton.text = "СЛУШАЮ"
+                    setStatus("СЛУШАЮ..."; transcript.text = "Говори по-русски"; listenButton.text = "СЛУШАЮ")
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { status.text = "ОБРАБАТЫВАЮ РЕЧЬ..."; listenButton.text = "СЛУШАТЬ" }
                 override fun onError(error: Int) {
-                    status.text = "ЗАРА ГОТОВА"; listenButton.text = "СЛУШАТЬ"
-                    transcript.text = when (error) {
+                    setStatus("ЗАРА ГОТОВА"; listenButton.text = "СЛУШАТЬ")
+                    setTranscript(when (error) {)
                         SpeechRecognizer.ERROR_AUDIO -> "Ошибка записи звука. Попробуй ещё раз."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет разрешения на микрофон."
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Проблема с сетью. Проверь интернет."
@@ -124,9 +197,9 @@ class HomeActivity : Activity() {
                     val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     listenButton.text = "СЛУШАТЬ"
                     if (recognized.isNullOrBlank()) {
-                        status.text = "ЗАРА ГОТОВА"; transcript.text = "Не удалось распознать речь."
+                        setStatus("ЗАРА ГОТОВА"; transcript.text = "Не удалось распознать речь.")
                     } else {
-                        transcript.text = recognized
+                        setTranscript(recognized)
                         handleVoiceCommand(recognized)
                     }
                 }
@@ -135,8 +208,8 @@ class HomeActivity : Activity() {
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                     if (!partial.isNullOrBlank()) {
-                        status.text = "РАСПОЗНАЮ РЕЧЬ..."
-                        transcript.text = partial
+                        setStatus("РАСПОЗНАЮ РЕЧЬ...")
+                        setTranscript(partial)
                     }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -149,7 +222,7 @@ class HomeActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
-        status.text = "ЗАПУСК МИКРОФОНА..."
+        setStatus("ЗАПУСК МИКРОФОНА...")
         speechRecognizer?.startListening(intent)
     }
 
@@ -157,7 +230,7 @@ class HomeActivity : Activity() {
         val command = spokenText.lowercase(Locale("ru", "RU"))
             .replace(Regex("[.!?,]"), " ").replace(Regex("\\s+"), " ")
             .trim().removePrefix("зара ").trim()
-        status.text = "КОМАНДА РАСПОЗНАНА"
+        setStatus("КОМАНДА РАСПОЗНАНА")
         when {
             command in listOf("открой настройки", "открой настройки телефона", "настройки") ->
                 runDeviceAction("Открываю настройки телефона") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
@@ -179,7 +252,7 @@ class HomeActivity : Activity() {
                 val query = command.removePrefix("найди видео").removePrefix("покажи видео").removePrefix("видео про")
                     .removePrefix("про").trim()
                 if (query.isBlank()) {
-                    status.text = "УТОЧНИ ЗАПРОС"; transcript.text = "Скажи, какое видео нужно найти."
+                    setStatus("УТОЧНИ ЗАПРОС"; transcript.text = "Скажи, какое видео нужно найти.")
                 } else runDeviceAction("Ищу видео на YouTube") {
                     val url = "https://www.youtube.com/results?search_query=\u0024{Uri.encode(query)}"
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -188,7 +261,7 @@ class HomeActivity : Activity() {
             command.startsWith("найди ") || command.startsWith("поищи ") || command.startsWith("загугли ") -> {
                 val query = command.substringAfter(" ").trim()
                 if (query.isBlank()) {
-                    status.text = "УТОЧНИ ЗАПРОС"; transcript.text = "Скажи, что именно нужно найти."
+                    setStatus("УТОЧНИ ЗАПРОС"; transcript.text = "Скажи, что именно нужно найти.")
                 } else runDeviceAction("Ищу в интернете") {
                     startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", query))
                 }
@@ -198,8 +271,8 @@ class HomeActivity : Activity() {
     }
 
     private fun showUnsupported(spokenText: String) {
-        status.text = "КОМАНДА ПОКА НЕ ПОДДЕРЖИВАЕТСЯ"
-        transcript.text = "Я распознала: «$spokenText». Попробуй: «Открой YouTube», «Открой настройки» или «Найди видео про Rust»."
+        setStatus("КОМАНДА ПОКА НЕ ПОДДЕРЖИВАЕТСЯ")
+        setTranscript("Я распознала: «$spokenText». Попробуй: «Открой YouTube», «Открой настройки» или «Найди видео про Rust».")
     }
 
     private fun openApp(packageName: String, appName: String) {
@@ -212,22 +285,27 @@ class HomeActivity : Activity() {
 
     private inline fun runDeviceAction(label: String, action: () -> Unit) {
         try {
-            status.text = "ВЫПОЛНЯЮ"; transcript.text = "$label..."
+            setStatus("ВЫПОЛНЯЮ"; transcript.text = "$label...")
             action()
         } catch (_: ActivityNotFoundException) {
-            status.text = "ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"; transcript.text = "Не удалось открыть нужное приложение на этом телефоне."
+            setStatus("ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"; transcript.text = "Не удалось открыть нужное приложение на этом телефоне.")
         } catch (_: Exception) {
-            status.text = "НЕ УДАЛОСЬ ВЫПОЛНИТЬ"; transcript.text = "Действие не выполнено. Попробуй ещё раз."
+            setStatus("НЕ УДАЛОСЬ ВЫПОЛНИТЬ"; transcript.text = "Действие не выполнено. Попробуй ещё раз.")
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == requestNotificationPermission) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && pendingPanelStart) {
+                requestOverlayAndStart()
+            }
+        }
         if (requestCode == requestAudioPermission) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startListening()
             else {
-                status.text = "НУЖЕН ДОСТУП К МИКРОФОНУ"
-                transcript.text = "Разреши Zara использовать микрофон в настройках приложения."
+                setStatus("НУЖЕН ДОСТУП К МИКРОФОНУ")
+                setTranscript("Разреши Zara использовать микрофон в настройках приложения.")
             }
         }
     }
