@@ -180,10 +180,10 @@ class HomeActivity : Activity() {
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { status.text = "ОБРАБАТЫВАЮ РЕЧЬ..."; listenButton.text = "СЛУШАТЬ" }
+                override fun onEndOfSpeech() { setStatus("ОБРАБАТЫВАЮ РЕЧЬ..."); listenButton.text = "СЛУШАТЬ" }
                 override fun onError(error: Int) {
                     setStatus("ЗАРА ГОТОВА"; listenButton.text = "СЛУШАТЬ")
-                    setTranscript(when (error) {)
+                    setTranscript(when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "Ошибка записи звука. Попробуй ещё раз."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет разрешения на микрофон."
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Проблема с сетью. Проверь интернет."
@@ -197,7 +197,7 @@ class HomeActivity : Activity() {
                     val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     listenButton.text = "СЛУШАТЬ"
                     if (recognized.isNullOrBlank()) {
-                        setStatus("ЗАРА ГОТОВА"; transcript.text = "Не удалось распознать речь.")
+                        setStatus("ЗАРА ГОТОВА"); setTranscript("Не удалось распознать речь.")
                     } else {
                         setTranscript(recognized)
                         handleVoiceCommand(recognized)
@@ -252,7 +252,7 @@ class HomeActivity : Activity() {
                 val query = command.removePrefix("найди видео").removePrefix("покажи видео").removePrefix("видео про")
                     .removePrefix("про").trim()
                 if (query.isBlank()) {
-                    setStatus("УТОЧНИ ЗАПРОС"; transcript.text = "Скажи, какое видео нужно найти.")
+                    setStatus("УТОЧНИ ЗАПРОС"); setTranscript("Скажи, какое видео нужно найти.")
                 } else runDeviceAction("Ищу видео на YouTube") {
                     val url = "https://www.youtube.com/results?search_query=\u0024{Uri.encode(query)}"
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -261,7 +261,7 @@ class HomeActivity : Activity() {
             command.startsWith("найди ") || command.startsWith("поищи ") || command.startsWith("загугли ") -> {
                 val query = command.substringAfter(" ").trim()
                 if (query.isBlank()) {
-                    setStatus("УТОЧНИ ЗАПРОС"; transcript.text = "Скажи, что именно нужно найти.")
+                    setStatus("УТОЧНИ ЗАПРОС"); setTranscript("Скажи, что именно нужно найти.")
                 } else runDeviceAction("Ищу в интернете") {
                     startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", query))
                 }
@@ -285,12 +285,12 @@ class HomeActivity : Activity() {
 
     private inline fun runDeviceAction(label: String, action: () -> Unit) {
         try {
-            setStatus("ВЫПОЛНЯЮ"; transcript.text = "$label...")
+            setStatus("ВЫПОЛНЯЮ"); setTranscript("$label...")
             action()
         } catch (_: ActivityNotFoundException) {
-            setStatus("ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"; transcript.text = "Не удалось открыть нужное приложение на этом телефоне.")
+            setStatus("ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"); setTranscript("Не удалось открыть нужное приложение на этом телефоне.")
         } catch (_: Exception) {
-            setStatus("НЕ УДАЛОСЬ ВЫПОЛНИТЬ"; transcript.text = "Действие не выполнено. Попробуй ещё раз.")
+            setStatus("НЕ УДАЛОСЬ ВЫПОЛНИТЬ"); setTranscript("Действие не выполнено. Попробуй ещё раз.")
         }
     }
 
