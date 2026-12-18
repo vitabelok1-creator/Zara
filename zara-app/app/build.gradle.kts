@@ -11,8 +11,8 @@ android {
         applicationId = "com.zara.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     compileOptions {
@@ -24,6 +24,7 @@ android {
         jvmTarget = "17"
     }
 }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
 }
