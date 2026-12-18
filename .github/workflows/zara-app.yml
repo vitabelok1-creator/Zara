@@ -1,4 +1,4 @@
-# Rebuild after Android API 26 logging compatibility fix.
+# Build uses increased Gradle heap for native APK packaging.
 name: Zara Android build
 
 on:
