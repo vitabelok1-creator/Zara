@@ -23,7 +23,13 @@
 #endif
 
 static inline int ai_should_log(int prio) {
+#if defined(__ANDROID_API__) && __ANDROID_API__ >= 30
     return __android_log_is_loggable(prio, LOG_TAG, LOG_MIN_LEVEL);
+#else
+    // __android_log_is_loggable is only available from Android 11 (API 30).
+    // Keep logging compatible with the app's minSdk 26.
+    return prio >= LOG_MIN_LEVEL;
+#endif
 }
 
 #if LOG_MIN_LEVEL <= ANDROID_LOG_VERBOSE
