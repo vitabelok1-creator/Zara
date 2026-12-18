@@ -1,10 +1,26 @@
 # Zara development status
 
+## Version 0.5.0 — floating status panel
+- [x] Add a separate Android overlay service for the floating Zara panel
+- [x] Add a draggable dark translucent panel with purple styling
+- [x] Add a softly animated waveform visualization
+- [x] Show current recognition status and recognized text in the panel
+- [x] Add collapse and close controls
+- [x] Add a home-screen control to enable or disable the panel
+- [x] Request Android overlay permission when the user enables the panel
+- [x] Add an ongoing notification while the floating panel service is active, with a stop action
+- [ ] Verify cloud build
+- [ ] Test overlay permission, drag, collapse, close and notification on Xiaomi 14T Pro
+- [ ] Connect panel state to a true background wake-word service
+- [ ] Replace decorative waveform with live microphone-level visualization
+- [ ] Add actual Russian wake-word detection for «Зара»
+
+
 ## Version 0.4.0 — live speech transcript foundation
 - [x] Enable partial speech results where the Android recognition service supports them
 - [x] Update the transcript while the user is speaking
 - [x] Show a live recognition status
-- [ ] Verify cloud build
+- [x] Verify cloud build
 - [ ] Test partial transcript behavior on Xiaomi 14T Pro
 - [ ] Add the agreed floating voice/status window and animated waveform
 - [ ] Add a microphone foreground service with an actual Russian wake-word engine
@@ -29,4 +45,4 @@
 - [ ] Add background wake-word detection after foreground execution is stable
 
 ## Current limitations
-This version executes a small, explicit set of safe commands locally. It is not yet a general AI agent and cannot tap arbitrary controls inside other apps. Voice recognition depends on the Android speech recognition service. The floating window and always-on wake phrase are not included yet. Live partial transcript availability depends on the Android speech recognition provider; some providers may only return a final result.
+This version executes a small, explicit set of safe commands locally. It is not yet a general AI agent and cannot tap arbitrary controls inside other apps. Voice recognition depends on the Android speech recognition service. The floating window is introduced in 0.5.0. It is a status surface and does not itself keep the microphone listening. Always-on wake phrase detection is not included yet. Live partial transcript availability depends on the Android speech recognition provider; some providers may only return a final result.
