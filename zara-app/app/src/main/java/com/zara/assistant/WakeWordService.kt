@@ -74,6 +74,7 @@ class WakeWordService : Service() {
             updateNotification("Ошибка фонового распознавания: " + (e.message ?: "неизвестная ошибка"))
             running.set(false)
             getSharedPreferences("zara_wake", MODE_PRIVATE).edit().putBoolean("active", false).apply()
+            stopSelf()
         }
     }
 

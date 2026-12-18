@@ -132,7 +132,13 @@ class HomeActivity : Activity() {
         setContentView(root)
     }
 
-    private fun isZaraAccessibilityEnabled(): Boolean {\n        val manager = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager\n        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)\n            .any { it.resolveInfo.serviceInfo.packageName == packageName && it.resolveInfo.serviceInfo.name == ZaraAccessibilityService::class.java.name }\n    }\n\n    private fun isZaraAccessibilityEnabled(): Boolean {\n        val manager = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager\n        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)\n            .any { it.resolveInfo.serviceInfo.packageName == packageName && it.resolveInfo.serviceInfo.name == ZaraAccessibilityService::class.java.name }\n    }\n\n    private fun requestWakeWordService() {
+    private fun isZaraAccessibilityEnabled(): Boolean {
+        val manager = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.packageName == packageName && it.resolveInfo.serviceInfo.name == ZaraAccessibilityService::class.java.name }
+    }
+
+    private fun requestWakeWordService() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeStart = true
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestNotificationPermission)
@@ -418,6 +424,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        wakeButton.text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)) "ФОН ВКЛ" else "ФОН"
         val prefs = getSharedPreferences("zara_wake", MODE_PRIVATE)
         val pendingCommand = prefs.getString("pending_command", null)
         if (!pendingCommand.isNullOrBlank()) {
