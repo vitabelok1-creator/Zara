@@ -379,9 +379,15 @@ class HomeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         val prefs = getSharedPreferences("zara_wake", MODE_PRIVATE)
-        if (prefs.getBoolean("wake_detected", false)) {
+        val pendingCommand = prefs.getString("pending_command", null)
+        if (!pendingCommand.isNullOrBlank()) {
+            prefs.edit().remove("pending_command").apply()
+            setStatus("КОМАНДА ИЗ ФОНОВОГО РЕЖИМА")
+            setTranscript(pendingCommand)
+            handleVoiceCommand(pendingCommand)
+        } else if (prefs.getBoolean("wake_detected", false)) {
             setStatus("Я УСЛЫШАЛА «ЗАРА»")
-            setTranscript("Фоновое распознавание ключевого слова сработало. Приём команды после активации появится в следующем этапе.")
+            setTranscript("Скажи команду после ключевого слова.")
             prefs.edit().putBoolean("wake_detected", false).apply()
         }
     }

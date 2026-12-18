@@ -63,3 +63,11 @@ This version executes a small, explicit set of safe commands locally. It is not 
 - The service must be started from the visible app after microphone permission is granted; Android microphone foreground-service rules apply.
 - This stage detects the wake phrase and updates the notification. It does not yet capture and execute the spoken command after the wake phrase; that is the next stage.
 - Device behavior, Xiaomi battery restrictions, recognition accuracy, and model download require on-device testing.
+
+
+## Version 0.8.0 — background command capture
+- [x] After detecting «Зара», switch Vosk from wake-word grammar to free-form Russian command recognition.
+- [x] Save the recognized command locally and show it in the ongoing notification.
+- [x] Open Zara from the notification and hand the captured command to the existing safe command router.
+- [ ] Verify command capture, notification handoff, and wake-listener restart on the target phone.
+- Note: Android does not guarantee that an app may launch another app directly from the background. This version requires tapping the Zara notification to execute the captured command while the app is backgrounded.
