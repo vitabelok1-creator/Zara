@@ -13,4 +13,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Zara"
-include(":app")
+include(":app", ":llama-lib")
+project(":llama-lib").projectDir = file("llama-lib")
