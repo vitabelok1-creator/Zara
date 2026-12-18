@@ -18,7 +18,7 @@ jobs:
   build-zara:
     name: Build Zara debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,6 +28,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: sdkmanager "ndk;29.0.13113456" "cmake;3.31.6"
+
+      - name: Fetch pinned llama.cpp source
+        run: |
+          git init llama.cpp
+          git -C llama.cpp remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C llama.cpp fetch --depth 1 origin e922afc6eaafefa3aafe1ef5a806643171b46841
+          git -C llama.cpp checkout --detach FETCH_HEAD
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
