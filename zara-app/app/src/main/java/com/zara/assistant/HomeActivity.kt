@@ -170,7 +170,6 @@ class HomeActivity : Activity() {
         val overlay = FrameLayout(this).apply {
             alpha = 0f
             setBackgroundColor(Color.argb(155, 0, 0, 0))
-            setOnClickListener { closeDrawer(root, this, drawer) }
         }
         val drawer = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -184,6 +183,8 @@ class HomeActivity : Activity() {
             isClickable = true
             setOnClickListener { }
         }
+        overlay.setOnClickListener { closeDrawer(root, overlay, drawer) }
+
         val brand = TextView(this).apply {
             text = "Z"
             textSize = 52f
@@ -231,7 +232,7 @@ class HomeActivity : Activity() {
         }
         addDrawerItem(drawer, "⚙", "Настройки") {
             root.removeView(overlay); drawerRoot = null
-            showSettingsDialog()
+            showSettingsScreen()
         }
         addDrawerItem(drawer, "ⓘ", "О приложении") {
             root.removeView(overlay); drawerRoot = null
