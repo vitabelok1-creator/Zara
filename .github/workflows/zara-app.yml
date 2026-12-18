@@ -1,3 +1,4 @@
+# Rebuild after Android API 26 logging compatibility fix.
 name: Zara Android build
 
 on:
