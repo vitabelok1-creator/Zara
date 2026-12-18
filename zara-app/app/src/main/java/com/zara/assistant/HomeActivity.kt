@@ -312,7 +312,8 @@ class HomeActivity : Activity() {
             command.startsWith("отправь ") || command.startsWith("удали ") || command.startsWith("оплати ") || command.startsWith("купи ") || command.startsWith("переведи деньги") || command.startsWith("подтверди ") -> {
                 setStatus("ТРЕБУЕТСЯ ПОДТВЕРЖДЕНИЕ")
                 setTranscript("Это потенциально важное действие. В этой версии Zara не выполняет отправку, удаление, покупки и платежи.")
-            }\n            command.startsWith("нажми ") -> {
+            }
+            command.startsWith("нажми ") -> {
                 val target = command.removePrefix("нажми ").trim()
                 if (target.isBlank()) { setStatus("УТОЧНИ, ЧТО НАЖАТЬ"); setTranscript("Назови текст кнопки или элемента.") }
                 else if (!ZaraAccessibilityService.clickText(target)) { setStatus("НУЖЕН ДОСТУП ИЛИ ЭЛЕМЕНТ НЕ НАЙДЕН"); setTranscript("Включи службу Zara в настройках специальных возможностей и убедись, что элемент виден на экране.") }
