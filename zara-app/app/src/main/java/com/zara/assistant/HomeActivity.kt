@@ -174,8 +174,8 @@ class HomeActivity : Activity() {
             setPadding(dp(20), dp(30), dp(16), dp(18))
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(Color.rgb(28, 13, 45), Color.rgb(12, 8, 20))).apply {
-                cornerRadii = floatArrayOf(0f, 0f, dp(26).toFloat(), dp(26).toFloat(),
-                    dp(26).toFloat(), dp(26).toFloat(), 0f, 0f)
+                setCornerRadii(floatArrayOf(0f, 0f, dp(26).toFloat(), dp(26).toFloat(),
+                    dp(26).toFloat(), dp(26).toFloat(), 0f, 0f))
                 setStroke(dp(1), Color.rgb(92, 52, 127))
             }
             isClickable = true
