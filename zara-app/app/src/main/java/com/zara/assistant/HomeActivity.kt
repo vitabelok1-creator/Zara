@@ -27,6 +27,7 @@ class HomeActivity : Activity() {
     private val requestNotificationPermission = 1003
     private var pendingPanelStart = false
     private var panelActive = false
+    private var currentAudioLevel = 0f
     private var speechRecognizer: SpeechRecognizer? = null
     private lateinit var status: TextView
     private lateinit var transcript: TextView
@@ -34,6 +35,7 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
         window.statusBarColor = Color.rgb(5, 4, 7)
         window.navigationBarColor = Color.rgb(5, 4, 7)
         val root = FrameLayout(this).apply {
@@ -55,6 +57,7 @@ class HomeActivity : Activity() {
             text = "ОКНО"; textSize = 11f; letterSpacing = 0.08f
             setTextColor(Color.rgb(205, 166, 235)); gravity = Gravity.CENTER
             setOnClickListener {
+                panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
                 if (panelActive) stopFloatingPanel() else requestFloatingPanel()
             }
         }
@@ -118,6 +121,7 @@ class HomeActivity : Activity() {
             action = FloatingPanelService.ACTION_UPDATE
             putExtra(FloatingPanelService.EXTRA_STATUS, status.text.toString())
             putExtra(FloatingPanelService.EXTRA_TEXT, transcript.text.toString())
+            putExtra(FloatingPanelService.EXTRA_LEVEL, currentAudioLevel)
         }
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         panelActive = true
@@ -134,6 +138,7 @@ class HomeActivity : Activity() {
             action = FloatingPanelService.ACTION_UPDATE
             putExtra(FloatingPanelService.EXTRA_STATUS, status.text.toString())
             putExtra(FloatingPanelService.EXTRA_TEXT, transcript.text.toString())
+            putExtra(FloatingPanelService.EXTRA_LEVEL, currentAudioLevel)
         }
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
@@ -178,7 +183,10 @@ class HomeActivity : Activity() {
                     setStatus("СЛУШАЮ..."); setTranscript("Говори по-русски"); listenButton.text = "СЛУШАЮ"
                 }
                 override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    currentAudioLevel = ((rmsdB + 2f) / 14f).coerceIn(0f, 1f)
+                    publishPanel()
+                }
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { setStatus("ОБРАБАТЫВАЮ РЕЧЬ..."); listenButton.text = "СЛУШАТЬ" }
                 override fun onError(error: Int) {
