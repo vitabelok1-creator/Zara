@@ -241,7 +241,7 @@ class HomeActivity : Activity() {
         drawer.addView(spacer, android.widget.LinearLayout.LayoutParams(1, 0, 1f))
         val active = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
         val footer = TextView(this).apply {
-            text = if (active) "●  Активна\\nГотова услышать «Зара»" else "○  Фоновый режим выключен"
+            text = if (active) "●  Активна\nГотова услышать «Зара»" else "○  Фоновый режим выключен"
             textSize = 13f
             setTextColor(if (active) Color.rgb(113, 235, 155) else Color.rgb(185, 164, 199))
             setPadding(dp(12), dp(16), dp(8), dp(16))
@@ -281,11 +281,11 @@ class HomeActivity : Activity() {
         val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val details = "Фоновое прослушивание: " + (if (wakeActive) "включено" else "выключено") +
-            "\\nУправление приложениями: " + (if (accessibilityEnabled) "разрешено" else "не включено") +
-            "\\nПлавающее окно: " + (if (overlayAllowed) "разрешено" else "нужно разрешение") +
-            "\\nУведомления: " + (if (notificationsAllowed) "разрешены" else "не разрешены") +
-            "\\nРаспознавание ключевой фразы: Vosk, локально" +
-            "\\n\nAndroid и настройки энергосбережения могут ограничивать фоновую работу."
+            "\nУправление приложениями: " + (if (accessibilityEnabled) "разрешено" else "не включено") +
+            "\nПлавающее окно: " + (if (overlayAllowed) "разрешено" else "нужно разрешение") +
+            "\nУведомления: " + (if (notificationsAllowed) "разрешены" else "не разрешены") +
+            "\nРаспознавание ключевой фразы: Vosk, локально" +
+            "\n\nAndroid и настройки энергосбережения могут ограничивать фоновую работу."
         android.app.AlertDialog.Builder(this)
             .setTitle("Настройки Zara")
             .setMessage(details)
