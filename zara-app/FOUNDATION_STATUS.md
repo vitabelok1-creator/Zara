@@ -66,3 +66,17 @@ Implemented:
 Build:
 - Version 1.0.4 build validation is pending.
 - The chat UI is a frontend foundation only. Local Qwen/llama.cpp integration, real model responses, and tool/action routing remain future work.
+
+
+## 1.1.0 — local Qwen / llama.cpp integration in progress
+
+Started:
+- Added the upstream llama.cpp Android JNI/Kotlin inference layer at pinned revision e922afc6eaafefa3aafe1ef5a806643171b46841.
+- Added a dedicated Android library module for local inference; model weights remain outside the APK.
+- CI now installs Android NDK/CMake and fetches the pinned llama.cpp source before building.
+- Target model: ggml-org/Qwen3-1.7B-GGUF, Q4_K_M (about 1.28 GB), downloaded on demand.
+
+Not yet complete:
+- The first native build must pass before model management and chat inference are wired into the UI.
+- Model download, SHA-256 verification, progress/cancel controls, and on-device inference tests are pending.
+- The app's previous rule-based voice router remains unchanged at this stage.
