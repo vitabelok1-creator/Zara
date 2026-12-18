@@ -27,6 +27,7 @@ class FloatingPanelService : Service() {
         const val ACTION_STOP = "com.zara.assistant.STOP_PANEL"
         const val EXTRA_STATUS = "panel_status"
         const val EXTRA_TEXT = "panel_text"
+        const val EXTRA_LEVEL = "panel_level"
         private const val CHANNEL_ID = "zara_floating_panel"
         private const val NOTIFICATION_ID = 504
     }
@@ -38,9 +39,11 @@ class FloatingPanelService : Service() {
     private var params: WindowManager.LayoutParams? = null
     private var details: View? = null
     private var expanded = true
+    private var waveformView: WaveformView? = null
 
     override fun onCreate() {
         super.onCreate()
+        getSharedPreferences("zara_panel", MODE_PRIVATE).edit().putBoolean("active", true).apply()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -53,6 +56,7 @@ class FloatingPanelService : Service() {
             ACTION_UPDATE -> {
                 statusView?.text = intent.getStringExtra(EXTRA_STATUS) ?: "ЗАРА АКТИВНА"
                 transcriptView?.text = intent.getStringExtra(EXTRA_TEXT) ?: ""
+                waveformView?.setInputLevel(intent.getFloatExtra(EXTRA_LEVEL, 0f))
             }
         }
         return START_NOT_STICKY
@@ -104,6 +108,7 @@ class FloatingPanelService : Service() {
         header.addView(collapse, LinearLayout.LayoutParams(dp(30), dp(34)))
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val wave = WaveformView()
+        waveformView = wave
         body.addView(wave, LinearLayout.LayoutParams(-1, dp(34)))
 
         statusView = TextView(this).apply {
@@ -166,6 +171,13 @@ class FloatingPanelService : Service() {
             strokeCap = Paint.Cap.ROUND
         }
         private val levels = floatArrayOf(0.25f, 0.48f, 0.78f, 1f, 0.68f, 0.42f, 0.24f, 0.58f, 0.88f, 0.52f, 0.3f)
+        private var inputLevel = 0f
+
+        fun setInputLevel(value: Float) {
+            inputLevel = value.coerceIn(0f, 1f)
+            invalidate()
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val center = height / 2f
@@ -173,7 +185,7 @@ class FloatingPanelService : Service() {
             val phase = (System.currentTimeMillis() % 1200L) / 1200f * 6.28318f
             levels.forEachIndexed { index, level ->
                 val pulse = 0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(phase + index * 0.62f))
-                val half = dp(14) * level * pulse
+                val half = dp(2) + dp(12) * level * pulse * (0.12f + inputLevel * 0.88f)
                 val x = step * (index + 1)
                 canvas.drawLine(x, center - half, x, center + half, paint)
             }
@@ -211,6 +223,8 @@ class FloatingPanelService : Service() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        getSharedPreferences("zara_panel", MODE_PRIVATE).edit().putBoolean("active", false).apply()
+        waveformView = null
         panel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         panel = null
         super.onDestroy()
