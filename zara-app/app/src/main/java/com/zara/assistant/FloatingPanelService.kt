@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -34,6 +36,8 @@ class FloatingPanelService : Service() {
     private var statusView: TextView? = null
     private var transcriptView: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var details: View? = null
+    private var expanded = true
 
     override fun onCreate() {
         super.onCreate()
@@ -88,24 +92,34 @@ class FloatingPanelService : Service() {
         header.addView(close, LinearLayout.LayoutParams(dp(32), dp(34)))
         container.addView(header)
 
-        val wave = TextView(this).apply {
-            text = "▂ ▄ ▆ ▇ ▆ ▄ ▂"; textSize = 19f; letterSpacing = 0.12f
-            gravity = Gravity.CENTER; setTextColor(Color.rgb(190, 116, 255))
+        val collapse = TextView(this).apply {
+            text = "−"; textSize = 22f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(190, 170, 205))
+            setOnClickListener {
+                expanded = !expanded
+                details?.visibility = if (expanded) View.VISIBLE else View.GONE
+                text = if (expanded) "−" else "+"
+            }
         }
-        container.addView(wave, LinearLayout.LayoutParams(-1, dp(34)))
+        header.addView(collapse, LinearLayout.LayoutParams(dp(30), dp(34)))
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val wave = WaveformView()
+        body.addView(wave, LinearLayout.LayoutParams(-1, dp(34)))
 
         statusView = TextView(this).apply {
             text = "ЗАРА ГОТОВА"; textSize = 11f; letterSpacing = 0.08f
             setTextColor(Color.rgb(199, 164, 225)); typeface = Typeface.DEFAULT_BOLD
         }
-        container.addView(statusView)
+        body.addView(statusView)
 
         transcriptView = TextView(this).apply {
             text = "Здесь появится распознанная речь"
             textSize = 13f; setTextColor(Color.WHITE); maxLines = 3
             setPadding(0, dp(6), 0, 0)
         }
-        container.addView(transcriptView)
+        body.addView(transcriptView)
+        details = body
+        container.addView(body)
 
         val lp = WindowManager.LayoutParams(
             dp(300), WindowManager.LayoutParams.WRAP_CONTENT,
@@ -142,6 +156,28 @@ class FloatingPanelService : Service() {
             windowManager.addView(container, lp)
         } catch (_: Exception) {
             stopSelf()
+        }
+    }
+
+    private inner class WaveformView : View(this@FloatingPanelService) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(190, 116, 255)
+            strokeWidth = dp(3).toFloat()
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val levels = floatArrayOf(0.25f, 0.48f, 0.78f, 1f, 0.68f, 0.42f, 0.24f, 0.58f, 0.88f, 0.52f, 0.3f)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val center = height / 2f
+            val step = width.toFloat() / (levels.size + 1)
+            val phase = (System.currentTimeMillis() % 1200L) / 1200f * 6.28318f
+            levels.forEachIndexed { index, level ->
+                val pulse = 0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(phase + index * 0.62f))
+                val half = dp(14) * level * pulse
+                val x = step * (index + 1)
+                canvas.drawLine(x, center - half, x, center + half, paint)
+            }
+            postInvalidateDelayed(70)
         }
     }
 
