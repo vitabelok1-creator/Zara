@@ -51,3 +51,18 @@ Build:
 - The current command router is rule-based, not a general LLM. It does not understand arbitrary multi-step tasks yet.
 - No paid AI API is configured. Local Qwen/llama.cpp and an optional free-tier cloud fallback are future work.
 - Sending messages, deleting content, purchasing, and financial actions are not implemented and remain blocked.
+
+
+## 1.0.4 — compact home and chat foundation
+
+Implemented:
+- Removed the floating-window shortcut from the home screen; background and floating-window controls remain in the side menu/settings.
+- Added a compact settings shortcut in the top-right corner.
+- Added a thin violet activity ring around the central Z logo.
+- Added a dedicated «Чат с Zara» entry in the side menu.
+- Added a dark chat interface with message bubbles, text input, send action, and in-memory conversation for the current app session.
+- The chat explicitly indicates that the AI model is not connected yet; it does not fabricate AI answers.
+
+Build:
+- Version 1.0.4 build validation is pending.
+- The chat UI is a frontend foundation only. Local Qwen/llama.cpp integration, real model responses, and tool/action routing remain future work.
