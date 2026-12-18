@@ -175,14 +175,14 @@ class HomeActivity : Activity() {
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    setStatus("СЛУШАЮ..."; transcript.text = "Говори по-русски"; listenButton.text = "СЛУШАЮ")
+                    setStatus("СЛУШАЮ..."); setTranscript("Говори по-русски"); listenButton.text = "СЛУШАЮ"
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { setStatus("ОБРАБАТЫВАЮ РЕЧЬ..."); listenButton.text = "СЛУШАТЬ" }
                 override fun onError(error: Int) {
-                    setStatus("ЗАРА ГОТОВА"; listenButton.text = "СЛУШАТЬ")
+                    setStatus("ЗАРА ГОТОВА"); listenButton.text = "СЛУШАТЬ"
                     setTranscript(when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "Ошибка записи звука. Попробуй ещё раз."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет разрешения на микрофон."
