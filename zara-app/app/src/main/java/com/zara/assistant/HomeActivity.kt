@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.EditText
 import java.util.Locale
 
 class HomeActivity : Activity() {
@@ -36,6 +37,7 @@ class HomeActivity : Activity() {
     private lateinit var listenButton: TextView
     private lateinit var wakeButton: TextView
     private var drawerRoot: View? = null
+    private val chatMessages = mutableListOf<Pair<Boolean, String>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,16 +64,18 @@ class HomeActivity : Activity() {
             setMargins(dp(18), dp(22), 0, 0)
         })
 
-        val appTitle = TextView(this).apply {
-            text = "ZARA"
-            textSize = 15f
-            letterSpacing = 0.24f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(205, 174, 231))
+        val settingsButton = TextView(this).apply {
+            text = "⚙"
+            textSize = 25f
+            setTextColor(Color.rgb(213, 178, 245))
             gravity = Gravity.CENTER
+            contentDescription = "Настройки"
+            background = makeSurface(16)
+            animateOnTouch()
+            setOnClickListener { showSettingsScreen() }
         }
-        root.addView(appTitle, FrameLayout.LayoutParams(dp(130), dp(52), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(22)
+        root.addView(settingsButton, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(22), dp(18), 0)
         })
 
         val halo = View(this).apply {
@@ -82,6 +86,17 @@ class HomeActivity : Activity() {
             elevation = dp(8).toFloat()
         }
         root.addView(halo, FrameLayout.LayoutParams(dp(230), dp(230), Gravity.CENTER).apply {
+            bottomMargin = dp(54)
+        })
+
+        val ring = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(2), Color.argb(150, 177, 105, 235))
+            }
+        }
+        root.addView(ring, FrameLayout.LayoutParams(dp(214), dp(214), Gravity.CENTER).apply {
             bottomMargin = dp(54)
         })
 
@@ -122,31 +137,6 @@ class HomeActivity : Activity() {
         root.addView(transcript, FrameLayout.LayoutParams(-1, dp(64), Gravity.CENTER).apply {
             topMargin = dp(270)
             setMargins(dp(28), dp(270), dp(28), 0)
-        })
-
-        val panelButton = TextView(this).apply {
-            text = if (panelActive) "ПЛАВАЮЩЕЕ ОКНО ВКЛЮЧЕНО" else "ПЛАВАЮЩЕЕ ОКНО"
-            textSize = 12f
-            letterSpacing = 0.06f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = makeSurface(22, true)
-            setPadding(dp(16), 0, dp(16), 0)
-            animateOnTouch()
-            setOnClickListener {
-                panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
-                if (panelActive) {
-                    stopFloatingPanel()
-                    text = "ПЛАВАЮЩЕЕ ОКНО"
-                } else {
-                    requestFloatingPanel()
-                    text = "ПЛАВАЮЩЕЕ ОКНО ВКЛЮЧЕНО"
-                }
-            }
-        }
-        root.addView(panelButton, FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM).apply {
-            setMargins(dp(34), 0, dp(34), dp(34))
         })
 
         // Kept as non-visible state holders for the existing speech callback code.
@@ -208,6 +198,10 @@ class HomeActivity : Activity() {
         drawer.addView(subtitle, android.widget.LinearLayout.LayoutParams(-1, dp(34)))
 
         addDrawerItem(drawer, "⌂", "Главная") { closeDrawer(root, overlay, drawer) }
+        addDrawerItem(drawer, "✉", "Чат с Zara") {
+            root.removeView(overlay); drawerRoot = null
+            showChatScreen()
+        }
         addDrawerItem(drawer, "▦", "Функции") {
             root.removeView(overlay); drawerRoot = null
             showFeaturesScreen()
@@ -342,6 +336,125 @@ class HomeActivity : Activity() {
             addScreenCard("Фоновая активация", "Локальное распознавание ключевой фразы «Зара».", "Настроить") { showSettingsScreen() }
             addScreenCard("Плавающая панель", "Показывает состояние Zara поверх других приложений.", "Включить") { requestFloatingPanel() }
         }
+    }
+
+    private fun showChatScreen() {
+        val dialog = android.app.Dialog(this)
+        val page = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(25, 12, 39), Color.rgb(8, 6, 13))).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.rgb(91, 54, 122))
+            }
+        }
+        val header = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(218, 183, 248))
+            background = makeSurface(15)
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(back, android.widget.LinearLayout.LayoutParams(dp(46), dp(46)))
+        val title = TextView(this).apply {
+            text = "Чат с Zara"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), 0, 0, 0)
+        }
+        header.addView(title)
+        page.addView(header, android.widget.LinearLayout.LayoutParams(-1, dp(54)))
+
+        val hint = TextView(this).apply {
+            text = "Текстовое общение с помощником"
+            textSize = 12f
+            setTextColor(Color.rgb(177, 154, 195))
+            setPadding(dp(4), dp(2), 0, dp(8))
+        }
+        page.addView(hint)
+
+        val scroll = android.widget.ScrollView(this)
+        val messages = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+        }
+        if (chatMessages.isEmpty()) {
+            addChatBubble(messages, false, "Привет! Чат уже готов. Подключение нейросети будет добавлено отдельным этапом.")
+        } else {
+            chatMessages.forEach { item -> addChatBubble(messages, item.first, item.second) }
+        }
+        scroll.addView(messages)
+        page.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val inputRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        val input = EditText(this).apply {
+            hint = "Напиши сообщение..."
+            textSize = 14f
+            singleLine = false
+            maxLines = 3
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(151, 132, 166))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = makeSurface(16)
+        }
+        inputRow.addView(input, android.widget.LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+            marginEnd = dp(8)
+        })
+        val send = TextView(this).apply {
+            text = "➤"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = makeSurface(16, true)
+            setOnClickListener {
+                val message = input.text.toString().trim()
+                if (message.isNotEmpty()) {
+                    chatMessages.add(true to message)
+                    addChatBubble(messages, true, message)
+                    input.setText("")
+                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                    val reply = "Интерфейс чата готов, но нейросеть пока не подключена. На следующем этапе добавим локальную модель ИИ."
+                    chatMessages.add(false to reply)
+                    addChatBubble(messages, false, reply)
+                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+        }
+        inputRow.addView(send, android.widget.LinearLayout.LayoutParams(dp(50), dp(50)))
+        page.addView(inputRow)
+
+        dialog.setContentView(page)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(resources.displayMetrics.widthPixels - dp(24), resources.displayMetrics.heightPixels - dp(70))
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
+    private fun addChatBubble(container: android.widget.LinearLayout, fromUser: Boolean, message: String) {
+        val bubble = TextView(this).apply {
+            text = message
+            textSize = 14f
+            setTextColor(if (fromUser) Color.WHITE else Color.rgb(226, 211, 240))
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = makeSurface(16, fromUser)
+        }
+        val params = android.widget.LinearLayout.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.78f).toInt(), -2
+        )
+        params.gravity = if (fromUser) Gravity.END else Gravity.START
+        params.bottomMargin = dp(9)
+        container.addView(bubble, params)
     }
 
     private fun showAboutScreen() {
