@@ -281,7 +281,7 @@ class HomeActivity : Activity() {
         drawer.addView(item, params)
     }
 
-    private fun animateOnTouch() {
+    private fun View.animateOnTouch() {
         setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN ->
@@ -296,7 +296,7 @@ class HomeActivity : Activity() {
     private fun closeDrawer(root: FrameLayout, overlay: View, drawer: View) {
         if (drawerRoot == null) return
         overlay.animate().alpha(0f).setDuration(170).start()
-        drawer.animate().translationX(-dp(304).toFloat()).alpha(0f).setDuration(190)
+        drawer.animate().translationX(-dp(292).toFloat()).alpha(0f).setDuration(190)
             .withEndAction {
                 root.removeView(overlay)
                 drawerRoot = null
