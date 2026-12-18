@@ -14,7 +14,7 @@ class ZaraAccessibilityService : AccessibilityService() {
         fun clickText(text: String): Boolean = current?.clickVisibleText(text) ?: false
         fun typeText(text: String): Boolean = current?.setFocusedText(text) ?: false
         fun scroll(up: Boolean): Boolean = current?.scrollScreen(up) ?: false
-        fun globalBack(): Boolean = current?.performGlobalAction(GLOBAL_ACTION_BACK) ?: false
+        fun globalBack(): Boolean = current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) ?: false
     }
 
     override fun onServiceConnected() {

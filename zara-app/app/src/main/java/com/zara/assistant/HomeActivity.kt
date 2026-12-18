@@ -34,6 +34,7 @@ class HomeActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var transcript: TextView
     private lateinit var listenButton: TextView
+    private lateinit var wakeButton: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +56,7 @@ class HomeActivity : Activity() {
             }
         }
         root.addView(settings, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END))
-        val wakeButton = TextView(this).apply {
+        wakeButton = TextView(this).apply {
             text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)) "ФОН ВКЛ" else "ФОН"
             textSize = 11f; letterSpacing = 0.08f
             setTextColor(Color.rgb(205, 166, 235)); gravity = Gravity.CENTER
@@ -116,7 +117,7 @@ class HomeActivity : Activity() {
         setContentView(root)
     }
 
-    private fun requestWakeWordService() {
+    private fun isZaraAccessibilityEnabled(): Boolean {\n        val manager = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager\n        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)\n            .any { it.resolveInfo.serviceInfo.packageName == packageName && it.resolveInfo.serviceInfo.name == ZaraAccessibilityService::class.java.name }\n    }\n\n    private fun requestWakeWordService() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeStart = true
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestNotificationPermission)
@@ -287,7 +288,7 @@ class HomeActivity : Activity() {
                 runDeviceAction("Возвращаюсь на главный экран") {
                     startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                 }
-            command.startsWith("нажми ") -> {
+            command.startsWith("отправь ") || command.startsWith("удали ") || command.startsWith("оплати ") || command.startsWith("купи ") || command.startsWith("переведи деньги") || command.startsWith("подтверди ") -> {\n                setStatus("ТРЕБУЕТСЯ ПОДТВЕРЖДЕНИЕ")\n                setTranscript("Это потенциально важное действие. В этой версии Zara не выполняет отправку, удаление, покупки и платежи.")\n            }\n            command.startsWith("нажми ") -> {
                 val target = command.removePrefix("нажми ").trim()
                 if (target.isBlank()) { setStatus("УТОЧНИ, ЧТО НАЖАТЬ"); setTranscript("Назови текст кнопки или элемента.") }
                 else if (!ZaraAccessibilityService.clickText(target)) { setStatus("НУЖЕН ДОСТУП ИЛИ ЭЛЕМЕНТ НЕ НАЙДЕН"); setTranscript("Включи службу Zara в настройках специальных возможностей и убедись, что элемент виден на экране.") }

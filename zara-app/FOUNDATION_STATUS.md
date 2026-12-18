@@ -80,3 +80,21 @@ This version executes a small, explicit set of safe commands locally. It is not 
 - [x] Add a direct shortcut to Android Accessibility Settings from Zara settings.
 - [ ] Verify the service and actions on Xiaomi 14T Pro and across third-party apps.
 - Limitations: only exposed/visible accessibility nodes can be targeted; protected screens and apps may block access. Text entry requires an already focused editable field.
+
+ 
+## Version 1.0.0 — first integrated assistant release
+- [x] Combine Russian voice input, local background wake-word detection, post-wake command capture, notification handoff, and the command router.
+- [x] Add AccessibilityService actions for visible UI taps, focused text entry, scrolling, and Back navigation.
+- [x] Add settings status for microphone background mode and Accessibility permission.
+- [x] Add an explicit safety block for sending, deleting, purchasing, and payment/transfer commands; these actions are not executed.
+- [x] Improve wake-listener error cleanup and service state reporting.
+- [ ] Verify all behavior on the target Xiaomi device before calling the release device-tested.
+ 
+## 1.0.0 scope and known limitations
+- Zara is a working assistant foundation, not yet a general-purpose LLM agent.
+- The background Vosk listener and command recognition are local after the Russian model is downloaded.
+- When Zara is in the background, Android requires the user to tap the Zara notification to open the app and execute the captured command; automatic launching of other apps from the background is not guaranteed.
+- The AccessibilityService must be enabled manually. Only accessible/visible controls can be targeted; secure screens and some apps block automation.
+- Search commands and app launching still use the Android intents/router already implemented; there is no universal web/video/image research agent yet.
+- No paid AI API is configured. Local Qwen/llama.cpp and an optional free-tier cloud fallback remain planned follow-up work.
+- Battery use, false wake-ups, recognition quality, Android 14+ foreground microphone behavior, and Xiaomi autostart/battery settings require real-device testing.
