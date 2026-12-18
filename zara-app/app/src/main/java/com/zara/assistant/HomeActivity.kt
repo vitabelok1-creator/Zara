@@ -49,10 +49,25 @@ class HomeActivity : Activity() {
             text = "⚙"; textSize = 23f; setTextColor(Color.rgb(190, 160, 220))
             gravity = Gravity.CENTER; contentDescription = "Настройки"
             setOnClickListener {
-                android.app.AlertDialog.Builder(this@HomeActivity)
+                val wakeActive = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
+                val accessibilityEnabled = isZaraAccessibilityEnabled()
+                val details = "Фоновое прослушивание: " + (if (wakeActive) "включено" else "выключено") +
+                    "\nУправление приложениями: " + (if (accessibilityEnabled) "разрешено" else "не включено") +
+                    "\nРаспознавание речи после активации: локально, Vosk" +
+                    "\nВыполнение команды из фона: нажми уведомление Zara" +
+                    "\n\nЗащищённые экраны и некоторые приложения могут блокировать управление."
+                val dialog = android.app.AlertDialog.Builder(this@HomeActivity)
                     .setTitle("Настройки Zara")
-                    .setMessage("Голосовые команды доступны при открытом приложении. Плавающее окно можно включить кнопкой «ОКНО». Фоновая активация по слову «Зара» пока разрабатывается.")
-                    .setPositiveButton("Понятно", null).show()
+                    .setMessage(details)
+                    .setPositiveButton("Настройки доступности") { _, _ ->
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                    .setNegativeButton("Закрыть", null)
+                if (wakeActive) dialog.setNeutralButton("Остановить фон") { _, _ ->
+                    stopService(Intent(this@HomeActivity, WakeWordService::class.java))
+                    wakeButton.text = "ФОН"
+                }
+                dialog.show()
             }
         }
         root.addView(settings, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END))
@@ -117,7 +132,7 @@ class HomeActivity : Activity() {
         setContentView(root)
     }
 
-    private fun isZaraAccessibilityEnabled(): Boolean {\n        val manager = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager\n        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)\n            .any { it.resolveInfo.serviceInfo.packageName == packageName && it.resolveInfo.serviceInfo.name == ZaraAccessibilityService::class.java.name }\n    }\n\n    private fun requestWakeWordService() {
+    private fun isZaraAccessibilityEnabled(): Boolean {\n        val manager = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager\n        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)\n            .any { it.resolveInfo.serviceInfo.packageName == packageName && it.resolveInfo.serviceInfo.name == ZaraAccessibilityService::class.java.name }\n    }\n\n    private fun isZaraAccessibilityEnabled(): Boolean {\n        val manager = getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager\n        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)\n            .any { it.resolveInfo.serviceInfo.packageName == packageName && it.resolveInfo.serviceInfo.name == ZaraAccessibilityService::class.java.name }\n    }\n\n    private fun requestWakeWordService() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeStart = true
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), requestNotificationPermission)
