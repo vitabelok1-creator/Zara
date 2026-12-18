@@ -54,11 +54,12 @@ class HomeActivity : Activity() {
             setTextColor(Color.rgb(213, 178, 245))
             gravity = Gravity.CENTER
             contentDescription = "Открыть меню"
-            setBackground(makeSurface(18))
+            setBackground(makeSurface(16))
+            animateOnTouch()
             setOnClickListener { showDrawer(root) }
         }
-        root.addView(menuButton, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.TOP or Gravity.START).apply {
-            setMargins(dp(14), dp(12), 0, 0)
+        root.addView(menuButton, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.START).apply {
+            setMargins(dp(18), dp(22), 0, 0)
         })
 
         val appTitle = TextView(this).apply {
@@ -69,8 +70,8 @@ class HomeActivity : Activity() {
             setTextColor(Color.rgb(205, 174, 231))
             gravity = Gravity.CENTER
         }
-        root.addView(appTitle, FrameLayout.LayoutParams(dp(130), dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(12)
+        root.addView(appTitle, FrameLayout.LayoutParams(dp(130), dp(52), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(22)
         })
 
         val halo = View(this).apply {
@@ -130,8 +131,9 @@ class HomeActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            background = makeSurface(24, true)
-            setPadding(dp(18), 0, dp(18), 0)
+            background = makeSurface(22, true)
+            setPadding(dp(16), 0, dp(16), 0)
+            animateOnTouch()
             setOnClickListener {
                 panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
                 if (panelActive) {
@@ -143,8 +145,8 @@ class HomeActivity : Activity() {
                 }
             }
         }
-        root.addView(panelButton, FrameLayout.LayoutParams(-1, dp(58), Gravity.BOTTOM).apply {
-            setMargins(dp(28), 0, dp(28), dp(38))
+        root.addView(panelButton, FrameLayout.LayoutParams(-1, dp(52), Gravity.BOTTOM).apply {
+            setMargins(dp(34), 0, dp(34), dp(34))
         })
 
         // Kept as non-visible state holders for the existing speech callback code.
@@ -166,8 +168,9 @@ class HomeActivity : Activity() {
     private fun showDrawer(root: FrameLayout) {
         if (drawerRoot != null) return
         val overlay = FrameLayout(this).apply {
+            alpha = 0f
             setBackgroundColor(Color.argb(155, 0, 0, 0))
-            setOnClickListener { root.removeView(this); drawerRoot = null }
+            setOnClickListener { closeDrawer(root, this, drawer) }
         }
         val drawer = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -203,7 +206,7 @@ class HomeActivity : Activity() {
         }
         drawer.addView(subtitle, android.widget.LinearLayout.LayoutParams(-1, dp(34)))
 
-        addDrawerItem(drawer, "⌂", "Главная") { root.removeView(overlay); drawerRoot = null }
+        addDrawerItem(drawer, "⌂", "Главная") { closeDrawer(root, overlay, drawer) }
         addDrawerItem(drawer, "▦", "Функции") {
             root.removeView(overlay); drawerRoot = null
             android.app.AlertDialog.Builder(this).setTitle("Возможности Zara")
@@ -248,9 +251,12 @@ class HomeActivity : Activity() {
             background = makeSurface(18)
         }
         drawer.addView(footer, android.widget.LinearLayout.LayoutParams(-1, dp(70)))
-        overlay.addView(drawer, FrameLayout.LayoutParams(dp(304), -1, Gravity.START))
+        overlay.addView(drawer, FrameLayout.LayoutParams(dp(292), -1, Gravity.START))
+        drawer.translationX = -dp(292).toFloat()
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         drawerRoot = overlay
+        overlay.animate().alpha(1f).setDuration(180).start()
+        drawer.animate().translationX(0f).alpha(1f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
     }
 
     private fun addDrawerItem(
@@ -265,13 +271,36 @@ class HomeActivity : Activity() {
             setTextColor(Color.rgb(230, 216, 242))
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), 0, dp(8), 0)
-            minHeight = dp(58)
-            background = makeSurface(16)
-            setOnClickListener { action() }
+            minHeight = dp(50)
+            background = makeSurface(14)
+            animateOnTouch()
+            setOnClickListener { closeDrawer(drawerRoot?.parent as? FrameLayout ?: return@setOnClickListener, drawerRoot ?: return@setOnClickListener, drawer); action() }
         }
-        val params = android.widget.LinearLayout.LayoutParams(-1, dp(54))
-        params.bottomMargin = dp(8)
+        val params = android.widget.LinearLayout.LayoutParams(-1, dp(48))
+        params.bottomMargin = dp(6)
         drawer.addView(item, params)
+    }
+
+    private fun animateOnTouch() {
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN ->
+                    view.animate().scaleX(0.97f).scaleY(0.97f).alpha(0.88f).setDuration(90).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(150).start()
+            }
+            false
+        }
+    }
+
+    private fun closeDrawer(root: FrameLayout, overlay: View, drawer: View) {
+        if (drawerRoot == null) return
+        overlay.animate().alpha(0f).setDuration(170).start()
+        drawer.animate().translationX(-dp(304).toFloat()).alpha(0f).setDuration(190)
+            .withEndAction {
+                root.removeView(overlay)
+                drawerRoot = null
+            }.start()
     }
 
     private fun showSettingsDialog() {
