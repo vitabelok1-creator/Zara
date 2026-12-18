@@ -35,101 +35,268 @@ class HomeActivity : Activity() {
     private lateinit var transcript: TextView
     private lateinit var listenButton: TextView
     private lateinit var wakeButton: TextView
+    private var drawerRoot: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
         window.statusBarColor = Color.rgb(5, 4, 7)
         window.navigationBarColor = Color.rgb(5, 4, 7)
+
         val root = FrameLayout(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(13, 8, 20), Color.rgb(5, 4, 7), Color.BLACK))
+                intArrayOf(Color.rgb(16, 8, 28), Color.rgb(5, 4, 8), Color.BLACK))
         }
-        val settings = TextView(this).apply {
-            text = "⚙"; textSize = 23f; setTextColor(Color.rgb(190, 160, 220))
-            gravity = Gravity.CENTER; contentDescription = "Настройки"
-            setOnClickListener {
-                val wakeActive = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
-                val accessibilityEnabled = isZaraAccessibilityEnabled()
-                val details = "Фоновое прослушивание: " + (if (wakeActive) "включено" else "выключено") +
-                    "\nУправление приложениями: " + (if (accessibilityEnabled) "разрешено" else "не включено") +
-                    "\nРаспознавание речи после активации: локально, Vosk" +
-                    "\nВыполнение команды из фона: нажми уведомление Zara" +
-                    "\n\nЗащищённые экраны и некоторые приложения могут блокировать управление."
-                val dialog = android.app.AlertDialog.Builder(this@HomeActivity)
-                    .setTitle("Настройки Zara")
-                    .setMessage(details)
-                    .setPositiveButton("Настройки доступности") { _, _ ->
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    }
-                    .setNegativeButton("Закрыть", null)
-                if (wakeActive) dialog.setNeutralButton("Остановить фон") { _, _ ->
-                    stopService(Intent(this@HomeActivity, WakeWordService::class.java))
-                    wakeButton.text = "ФОН"
-                }
-                dialog.show()
-            }
+
+        val menuButton = TextView(this).apply {
+            text = "☰"
+            textSize = 27f
+            setTextColor(Color.rgb(213, 178, 245))
+            gravity = Gravity.CENTER
+            contentDescription = "Открыть меню"
+            setBackground(makeSurface(18))
+            setOnClickListener { showDrawer(root) }
         }
-        root.addView(settings, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.END))
-        wakeButton = TextView(this).apply {
-            text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)) "ФОН ВКЛ" else "ФОН"
-            textSize = 11f; letterSpacing = 0.08f
-            setTextColor(Color.rgb(205, 166, 235)); gravity = Gravity.CENTER
-            setOnClickListener {
-                val active = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
-                if (active) {
-                    stopService(Intent(this@HomeActivity, WakeWordService::class.java))
-                    text = "ФОН"
-                } else requestWakeWordService()
-            }
+        root.addView(menuButton, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.TOP or Gravity.START).apply {
+            setMargins(dp(14), dp(12), 0, 0)
+        })
+
+        val appTitle = TextView(this).apply {
+            text = "ZARA"
+            textSize = 15f
+            letterSpacing = 0.24f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(205, 174, 231))
+            gravity = Gravity.CENTER
         }
-        root.addView(wakeButton, FrameLayout.LayoutParams(dp(88), dp(52), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        val panelButton = TextView(this).apply {
-            text = "ОКНО"; textSize = 11f; letterSpacing = 0.08f
-            setTextColor(Color.rgb(205, 166, 235)); gravity = Gravity.CENTER
-            setOnClickListener {
-                panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
-                if (panelActive) stopFloatingPanel() else requestFloatingPanel()
-            }
-        }
-        root.addView(panelButton, FrameLayout.LayoutParams(dp(76), dp(52), Gravity.TOP or Gravity.START))
+        root.addView(appTitle, FrameLayout.LayoutParams(dp(130), dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(12)
+        })
+
         val halo = View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(24, 174, 92, 255)) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(28, 174, 92, 255))
+            }
             elevation = dp(8).toFloat()
         }
-        val haloParams = FrameLayout.LayoutParams(dp(230), dp(230), Gravity.CENTER).apply { bottomMargin = dp(48) }
-        root.addView(halo, haloParams)
+        root.addView(halo, FrameLayout.LayoutParams(dp(230), dp(230), Gravity.CENTER).apply {
+            bottomMargin = dp(54)
+        })
+
         val logo = TextView(this).apply {
-            text = "Z"; textSize = 154f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            setTextColor(Color.rgb(195, 126, 255)); gravity = Gravity.CENTER
+            text = "Z"
+            textSize = 154f
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setTextColor(Color.rgb(195, 126, 255))
+            gravity = Gravity.CENTER
             setShadowLayer(34f, 0f, 0f, Color.rgb(139, 45, 255))
         }
-        root.addView(logo, FrameLayout.LayoutParams(dp(250), dp(250), Gravity.CENTER).apply { bottomMargin = dp(54) })
+        root.addView(logo, FrameLayout.LayoutParams(dp(250), dp(250), Gravity.CENTER).apply {
+            bottomMargin = dp(58)
+        })
+
         status = TextView(this).apply {
-            text = "ЗАРА ГОТОВА"; textSize = 13f; letterSpacing = 0.22f
-            setTextColor(Color.rgb(177, 153, 196)); gravity = Gravity.CENTER
+            val active = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
+            text = if (active) "ЗАРА АКТИВНА" else "ЗАРА ГОТОВА"
+            textSize = 14f
+            letterSpacing = 0.16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(196, 163, 224))
+            gravity = Gravity.CENTER
         }
-        root.addView(status, FrameLayout.LayoutParams(-1, dp(40), Gravity.CENTER).apply { topMargin = dp(190) })
+        root.addView(status, FrameLayout.LayoutParams(-1, dp(44), Gravity.CENTER).apply {
+            topMargin = dp(190)
+        })
+
         transcript = TextView(this).apply {
-            text = "Скажи: «Открой YouTube» или «Найди видео про Rust»"
-            textSize = 13f; setTextColor(Color.rgb(160, 145, 172)); gravity = Gravity.CENTER; maxLines = 4
+            text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false))
+                "Скажи «Зара», чтобы отдать команду"
+            else "Фоновое прослушивание выключено"
+            textSize = 14f
+            setTextColor(Color.rgb(160, 145, 172))
+            gravity = Gravity.CENTER
+            maxLines = 3
         }
-        root.addView(transcript, FrameLayout.LayoutParams(-1, dp(70), Gravity.BOTTOM).apply {
-            setMargins(dp(28), 0, dp(28), dp(112))
+        root.addView(transcript, FrameLayout.LayoutParams(-1, dp(64), Gravity.CENTER).apply {
+            topMargin = dp(270)
+            setMargins(dp(28), dp(270), dp(28), 0)
         })
-        listenButton = TextView(this).apply {
-            text = "СЛУШАТЬ"; textSize = 13f; letterSpacing = 0.12f
-            typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE; cornerRadius = dp(28).toFloat()
-                setColor(Color.rgb(119, 49, 184)); setStroke(dp(1), Color.rgb(190, 123, 255))
+
+        val panelButton = TextView(this).apply {
+            text = if (panelActive) "ПЛАВАЮЩЕЕ ОКНО ВКЛЮЧЕНО" else "ПЛАВАЮЩЕЕ ОКНО"
+            textSize = 12f
+            letterSpacing = 0.06f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = makeSurface(24, true)
+            setPadding(dp(18), 0, dp(18), 0)
+            setOnClickListener {
+                panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
+                if (panelActive) {
+                    stopFloatingPanel()
+                    text = "ПЛАВАЮЩЕЕ ОКНО"
+                } else {
+                    requestFloatingPanel()
+                    text = "ПЛАВАЮЩЕЕ ОКНО ВКЛЮЧЕНО"
+                }
             }
-            setOnClickListener { beginVoiceInput() }
         }
-        root.addView(listenButton, FrameLayout.LayoutParams(dp(190), dp(54), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(34)
+        root.addView(panelButton, FrameLayout.LayoutParams(-1, dp(58), Gravity.BOTTOM).apply {
+            setMargins(dp(28), 0, dp(28), dp(38))
         })
+
+        // Kept as non-visible state holders for the existing speech callback code.
+        listenButton = TextView(this)
+        wakeButton = TextView(this).apply {
+            text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)) "ФОН ВКЛ" else "ФОН"
+        }
         setContentView(root)
+    }
+
+    private fun makeSurface(radius: Int, accent: Boolean = false): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radius).toFloat()
+            setColor(if (accent) Color.rgb(91, 35, 145) else Color.argb(210, 28, 17, 43))
+            setStroke(dp(1), if (accent) Color.rgb(170, 104, 232) else Color.rgb(76, 48, 101))
+        }
+
+    private fun showDrawer(root: FrameLayout) {
+        if (drawerRoot != null) return
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(155, 0, 0, 0))
+            setOnClickListener { root.removeView(this); drawerRoot = null }
+        }
+        val drawer = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(30), dp(16), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(28, 13, 45), Color.rgb(12, 8, 20))).apply {
+                cornerRadii = floatArrayOf(0f, 0f, dp(26).toFloat(), dp(26).toFloat(),
+                    dp(26).toFloat(), dp(26).toFloat(), 0f, 0f)
+                setStroke(dp(1), Color.rgb(92, 52, 127))
+            }
+            isClickable = true
+            setOnClickListener { }
+        }
+        val brand = TextView(this).apply {
+            text = "Z"
+            textSize = 52f
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setTextColor(Color.rgb(195, 126, 255))
+            setShadowLayer(22f, 0f, 0f, Color.rgb(139, 45, 255))
+        }
+        drawer.addView(brand, android.widget.LinearLayout.LayoutParams(-1, dp(72)))
+        val name = TextView(this).apply {
+            text = "Zara"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        }
+        drawer.addView(name)
+        val subtitle = TextView(this).apply {
+            text = "Голосовой помощник"
+            textSize = 13f
+            setTextColor(Color.rgb(175, 155, 190))
+        }
+        drawer.addView(subtitle, android.widget.LinearLayout.LayoutParams(-1, dp(34)))
+
+        addDrawerItem(drawer, "⌂", "Главная") { root.removeView(overlay); drawerRoot = null }
+        addDrawerItem(drawer, "▦", "Функции") {
+            root.removeView(overlay); drawerRoot = null
+            android.app.AlertDialog.Builder(this).setTitle("Возможности Zara")
+                .setMessage("Открытие приложений\nПоиск видео и информации\nНажатия и ввод текста\nПрокрутка и навигация\nГолосовое управление в фоновом режиме")
+                .setPositiveButton("Закрыть", null).show()
+        }
+        addDrawerItem(drawer, "◉", "Фоновый режим") {
+            root.removeView(overlay); drawerRoot = null
+            val active = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
+            if (active) {
+                stopService(Intent(this, WakeWordService::class.java))
+                getSharedPreferences("zara_wake", MODE_PRIVATE).edit().putBoolean("active", false).apply()
+                setStatus("ФОНОВОЕ ПРОСЛУШИВАНИЕ ВЫКЛЮЧЕНО")
+                setTranscript("Zara больше не слушает ключевую фразу.")
+                wakeButton.text = "ФОН"
+            } else requestWakeWordService()
+        }
+        addDrawerItem(drawer, "▣", "Плавающее окно") {
+            root.removeView(overlay); drawerRoot = null
+            panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
+            if (panelActive) stopFloatingPanel() else requestFloatingPanel()
+        }
+        addDrawerItem(drawer, "⚙", "Настройки") {
+            root.removeView(overlay); drawerRoot = null
+            showSettingsDialog()
+        }
+        addDrawerItem(drawer, "ⓘ", "О приложении") {
+            root.removeView(overlay); drawerRoot = null
+            android.app.AlertDialog.Builder(this).setTitle("Zara")
+                .setMessage("Версия 1.0.1\nГолосовой помощник для Android. Некоторые действия зависят от разрешений и ограничений системы.")
+                .setPositiveButton("Закрыть", null).show()
+        }
+
+        val spacer = View(this)
+        drawer.addView(spacer, android.widget.LinearLayout.LayoutParams(1, 0, 1f))
+        val active = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
+        val footer = TextView(this).apply {
+            text = if (active) "●  Активна\\nГотова услышать «Зара»" else "○  Фоновый режим выключен"
+            textSize = 13f
+            setTextColor(if (active) Color.rgb(113, 235, 155) else Color.rgb(185, 164, 199))
+            setPadding(dp(12), dp(16), dp(8), dp(16))
+            background = makeSurface(18)
+        }
+        drawer.addView(footer, android.widget.LinearLayout.LayoutParams(-1, dp(70)))
+        overlay.addView(drawer, FrameLayout.LayoutParams(dp(304), -1, Gravity.START))
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        drawerRoot = overlay
+    }
+
+    private fun addDrawerItem(
+        drawer: android.widget.LinearLayout,
+        symbol: String,
+        label: String,
+        action: () -> Unit
+    ) {
+        val item = TextView(this).apply {
+            text = "$symbol     $label"
+            textSize = 16f
+            setTextColor(Color.rgb(230, 216, 242))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(8), 0)
+            minHeight = dp(58)
+            background = makeSurface(16)
+            setOnClickListener { action() }
+        }
+        val params = android.widget.LinearLayout.LayoutParams(-1, dp(54))
+        params.bottomMargin = dp(8)
+        drawer.addView(item, params)
+    }
+
+    private fun showSettingsDialog() {
+        val wakeActive = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
+        val accessibilityEnabled = isZaraAccessibilityEnabled()
+        val overlayAllowed = Settings.canDrawOverlays(this)
+        val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val details = "Фоновое прослушивание: " + (if (wakeActive) "включено" else "выключено") +
+            "\\nУправление приложениями: " + (if (accessibilityEnabled) "разрешено" else "не включено") +
+            "\\nПлавающее окно: " + (if (overlayAllowed) "разрешено" else "нужно разрешение") +
+            "\\nУведомления: " + (if (notificationsAllowed) "разрешены" else "не разрешены") +
+            "\\nРаспознавание ключевой фразы: Vosk, локально" +
+            "\\n\nAndroid и настройки энергосбережения могут ограничивать фоновую работу."
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Настройки Zara")
+            .setMessage(details)
+            .setPositiveButton("Спец. возможности") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setNeutralButton("Разрешение окна") { _, _ ->
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun isZaraAccessibilityEnabled(): Boolean {
