@@ -46,7 +46,7 @@ class HomeActivity : Activity() {
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@HomeActivity)
                     .setTitle("Настройки Zara")
-                    .setMessage("Голосовые команды доступны при открытом приложении. Плавающее окно и фоновая активация будут добавлены позже.")
+                    .setMessage("Голосовые команды доступны при открытом приложении. Плавающее окно можно включить кнопкой «ОКНО». Фоновая активация по слову «Зара» пока разрабатывается.")
                     .setPositiveButton("Понятно", null).show()
             }
         }
