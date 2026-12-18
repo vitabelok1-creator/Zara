@@ -287,6 +287,30 @@ class HomeActivity : Activity() {
                 runDeviceAction("Возвращаюсь на главный экран") {
                     startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                 }
+            command.startsWith("нажми ") -> {
+                val target = command.removePrefix("нажми ").trim()
+                if (target.isBlank()) { setStatus("УТОЧНИ, ЧТО НАЖАТЬ"); setTranscript("Назови текст кнопки или элемента.") }
+                else if (!ZaraAccessibilityService.clickText(target)) { setStatus("НУЖЕН ДОСТУП ИЛИ ЭЛЕМЕНТ НЕ НАЙДЕН"); setTranscript("Включи службу Zara в настройках специальных возможностей и убедись, что элемент виден на экране.") }
+                else { setStatus("ГОТОВО"); setTranscript("Нажала: $target") }
+            }
+            command.startsWith("введи ") -> {
+                val value = command.removePrefix("введи ").trim()
+                if (value.isBlank()) { setStatus("НЕТ ТЕКСТА"); setTranscript("Скажи текст, который нужно ввести.") }
+                else if (!ZaraAccessibilityService.typeText(value)) { setStatus("НЕ НАЙДЕНО ПОЛЕ ВВОДА"); setTranscript("Открой поле ввода, установи курсор и повтори команду. Проверь доступность Zara.") }
+                else { setStatus("ТЕКСТ ВВЕДЁН"); setTranscript(value) }
+            }
+            command in listOf("прокрути вниз", "листай вниз", "вниз") -> {
+                if (ZaraAccessibilityService.scroll(false)) { setStatus("ГОТОВО"); setTranscript("Прокрутила вниз.") }
+                else { setStatus("НЕ УДАЛОСЬ ПРОКРУТИТЬ"); setTranscript("Включи службу Zara в настройках специальных возможностей.") }
+            }
+            command in listOf("прокрути вверх", "листай вверх", "вверх") -> {
+                if (ZaraAccessibilityService.scroll(true)) { setStatus("ГОТОВО"); setTranscript("Прокрутила вверх.") }
+                else { setStatus("НЕ УДАЛОСЬ ПРОКРУТИТЬ"); setTranscript("Включи службу Zara в настройках специальных возможностей.") }
+            }
+            command in listOf("назад", "вернись назад") -> {
+                if (ZaraAccessibilityService.globalBack()) { setStatus("ГОТОВО"); setTranscript("Возвращаюсь назад.") }
+                else { setStatus("НУЖЕН ДОСТУП"); setTranscript("Включи службу Zara в настройках специальных возможностей.") }
+            }
             command.startsWith("открой ") || command.startsWith("запусти ") -> {
                 val target = command.substringAfter(" ").trim()
                 when {

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Zara</string>
+    <string name="zara_accessibility_description">Zara использует специальные возможности для выполнения команд пользователя: нажатия, прокрутка, ввод текста и системная навигация.</string>
+</resources>

@@ -71,3 +71,12 @@ This version executes a small, explicit set of safe commands locally. It is not 
 - [x] Open Zara from the notification and hand the captured command to the existing safe command router.
 - [ ] Verify command capture, notification handoff, and wake-listener restart on the target phone.
 - Note: Android does not guarantee that an app may launch another app directly from the background. This version requires tapping the Zara notification to execute the captured command while the app is backgrounded.
+
+
+## Version 0.9.0 — Android Accessibility controls
+- [x] Add an AccessibilityService that the user explicitly enables in Android Settings.
+- [x] Add text-based click, focused-field text entry, vertical scroll gestures, and Back navigation.
+- [x] Add voice command routes for «нажми ...», «введи ...», «прокрути вверх/вниз», and «назад».
+- [x] Add a direct shortcut to Android Accessibility Settings from Zara settings.
+- [ ] Verify the service and actions on Xiaomi 14T Pro and across third-party apps.
+- Limitations: only exposed/visible accessibility nodes can be targeted; protected screens and apps may block access. Text entry requires an already focused editable field.
