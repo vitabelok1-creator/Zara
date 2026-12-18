@@ -399,9 +399,9 @@ class HomeActivity : Activity() {
             setPadding(0, dp(10), 0, 0)
         }
         val input = EditText(this).apply {
-            hint = "Напиши сообщение..."
+            this.hint = "Напиши сообщение..."
             textSize = 14f
-            singleLine = false
+            setSingleLine(false)
             maxLines = 3
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(151, 132, 166))
