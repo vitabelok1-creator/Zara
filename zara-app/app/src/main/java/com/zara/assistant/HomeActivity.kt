@@ -1049,10 +1049,15 @@ class HomeActivity : Activity() {
             }
         }
         if (requestCode == requestAudioPermission) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startListening()
-            else {
-                setStatus("НУЖЕН ДОСТУП К МИКРОФОНУ")
-                setTranscript("Разреши Zara использовать микрофон в настройках приложения.")
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+                chatVoiceCapture && chatVoiceInput != null) {
+                startListening()
+            } else {
+                chatVoiceCapture = false
+                if (grantResults.isEmpty() || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+                    setStatus("НУЖЕН ДОСТУП К МИКРОФОНУ")
+                    setTranscript("Разреши Zara использовать микрофон в настройках приложения.")
+                }
             }
         }
     }
@@ -1076,6 +1081,7 @@ class HomeActivity : Activity() {
 
     override fun onDestroy() {
         speechRecognizer?.destroy(); speechRecognizer = null
+        aiScope.coroutineContext[Job]?.cancel()
         super.onDestroy()
     }
 
