@@ -89,7 +89,7 @@ class ZaraAccessibilityService : AccessibilityService() {
     private fun pressImeEnter(): Boolean {
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        return focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+        return focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
     private fun setFocusedText(text: String): Boolean {
