@@ -6,6 +6,7 @@ on:
     branches:
       - zara/connection-check
       - zara/diagnostic-1.3.3
+      - zara/1.3.4-ai-stability
     paths:
       - "zara-app/**"
       - ".github/workflows/zara-app.yml"
