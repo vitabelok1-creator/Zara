@@ -45,6 +45,8 @@ class HomeActivity : Activity() {
     private lateinit var wakeButton: TextView
     private var drawerRoot: View? = null
     private val chatMessages = mutableListOf<Pair<Boolean, String>>()
+    private var chatVoiceCapture = false
+    private var chatVoiceInput: EditText? = null
     private val aiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -468,7 +470,27 @@ class HomeActivity : Activity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = makeSurface(16)
         }
+        chatVoiceInput = input
         inputRow.addView(input, android.widget.LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+            marginEnd = dp(8)
+        })
+        val mic = TextView(this).apply {
+            text = "🎙"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(226, 205, 244))
+            background = makeSurface(16)
+            contentDescription = "Надиктовать сообщение"
+            setOnClickListener {
+                chatVoiceCapture = true
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startListening()
+                } else {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), requestAudioPermission)
+                }
+            }
+        }
+        inputRow.addView(mic, android.widget.LinearLayout.LayoutParams(dp(50), dp(50)).apply {
             marginEnd = dp(8)
         })
         val send = TextView(this).apply {
@@ -517,6 +539,11 @@ class HomeActivity : Activity() {
         inputRow.addView(send, android.widget.LinearLayout.LayoutParams(dp(50), dp(50)))
         page.addView(inputRow)
 
+        dialog.setOnDismissListener {
+            chatVoiceCapture = false
+            chatVoiceInput = null
+            speechRecognizer?.cancel()
+        }
         dialog.setContentView(page)
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -767,6 +794,7 @@ class HomeActivity : Activity() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { setStatus("ОБРАБАТЫВАЮ РЕЧЬ..."); listenButton.text = "СЛУШАТЬ" }
                 override fun onError(error: Int) {
+                    chatVoiceCapture = false
                     setStatus("ЗАРА ГОТОВА"); listenButton.text = "СЛУШАТЬ"
                     setTranscript(when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "Ошибка записи звука. Попробуй ещё раз."
@@ -783,6 +811,14 @@ class HomeActivity : Activity() {
                     listenButton.text = "СЛУШАТЬ"
                     if (recognized.isNullOrBlank()) {
                         setStatus("ЗАРА ГОТОВА"); setTranscript("Не удалось распознать речь.")
+                    } else if (chatVoiceCapture) {
+                        chatVoiceCapture = false
+                        chatVoiceInput?.let { field ->
+                            field.setText(recognized)
+                            field.setSelection(field.text.length)
+                        }
+                        setStatus("РЕЧЬ РАСПОЗНАНА")
+                        setTranscript("Текст добавлен в чат. Проверь его и нажми отправить.")
                     } else {
                         setTranscript(recognized)
                         handleVoiceCommand(recognized)
