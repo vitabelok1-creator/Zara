@@ -227,7 +227,11 @@ class FloatingPanelService : Service() {
         capsule.getChildAt(1).visibility = View.VISIBLE
         params?.let { lp ->
             lp.width = dp(300)
-            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            // Keep the overlay interactive only inside its own bounds. Touches outside
+            // the capsule must continue to reach the app underneath.
+            lp.flags = (lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             try { windowManager.updateViewLayout(root, lp) } catch (_: Exception) {}
         }
         inputView?.requestFocus()
@@ -243,7 +247,8 @@ class FloatingPanelService : Service() {
             .hideSoftInputFromWindow(root.windowToken, 0)
         params?.let { lp ->
             lp.width = dp(58)
-            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
             try { windowManager.updateViewLayout(root, lp) } catch (_: Exception) {}
         }
     }
