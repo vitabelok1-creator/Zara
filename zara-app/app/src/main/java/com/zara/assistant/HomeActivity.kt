@@ -810,6 +810,7 @@ class HomeActivity : Activity() {
                     val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     listenButton.text = "СЛУШАТЬ"
                     if (recognized.isNullOrBlank()) {
+                        chatVoiceCapture = false
                         setStatus("ЗАРА ГОТОВА"); setTranscript("Не удалось распознать речь.")
                     } else if (chatVoiceCapture) {
                         chatVoiceCapture = false
