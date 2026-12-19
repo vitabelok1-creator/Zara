@@ -85,8 +85,10 @@ object ZaraAi {
             Определи одно безопасное действие Android по просьбе пользователя.
             Верни только JSON-объект без Markdown и пояснений, строго с полями "action" и "value".
             Допустимые action:
-            "open_youtube", "open_chrome", "open_settings", "youtube_search", "web_search",
+            "open_youtube", "open_chrome", "open_settings", "open_app", "youtube_search", "web_search",
             "tap_text", "type_text", "scroll_down", "scroll_up", "back", "home", "none".
+            Для open_app в value помести точное название приложения, которое нужно запустить.
+            Используй open_app для просьб открыть или запустить любое установленное приложение, кроме YouTube и Chrome.
             Для youtube_search и web_search в value помести поисковый запрос.
             Для tap_text в value помести видимую надпись элемента.
             Для type_text в value помести текст для активного поля ввода.
@@ -109,7 +111,7 @@ object ZaraAi {
             JSONObject(raw.substring(start, end + 1)).let { result ->
                 val action = result.optString("action", "none")
                 val value = result.optString("value", "").take(300)
-                if (action !in setOf("open_youtube", "open_chrome", "open_settings",
+                if (action !in setOf("open_youtube", "open_chrome", "open_settings", "open_app",
                         "youtube_search", "web_search", "tap_text", "type_text",
                         "scroll_down", "scroll_up", "back", "home", "none")) null
                 else JSONObject().put("action", action).put("value", value)
