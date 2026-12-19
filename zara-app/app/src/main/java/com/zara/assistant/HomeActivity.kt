@@ -560,7 +560,7 @@ class HomeActivity : Activity() {
                 val history = chatMessages.dropLast(1).toList()
                 aiScope.launch {
                     val reply = try {
-                        respondToChatMessage(message, history)
+                        respondToChatMessage(message, history) { stage -> waiting.text = stage }
                     } catch (error: Exception) {
                         "Не удалось обработать сообщение. " +
                             (error.message ?: "Проверь, что локальная модель Qwen загружена.")
@@ -603,7 +603,8 @@ class HomeActivity : Activity() {
      */
     private suspend fun respondToChatMessage(
         message: String,
-        history: List<Pair<Boolean, String>>
+        history: List<Pair<Boolean, String>>,
+        onProgress: ((String) -> Unit)? = null
     ): String {
         val normalized = message.lowercase(Locale("ru", "RU")).trim()
         val looksLikeCommand = normalized.startsWith("открой ") ||
@@ -619,10 +620,10 @@ class HomeActivity : Activity() {
         if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history)
         val steps = ZaraAi.planCommand(applicationContext, message, history)
             ?: return "Не получилось составить безопасный план действий. Попробуй уточнить запрос."
-        return executeCommandPlan(steps)
+        return executeCommandPlan(steps, onProgress)
     }
 
-    private suspend fun executeCommandPlan(steps: List<ZaraAi.CommandStep>): String {
+    private suspend fun executeCommandPlan(steps: List<ZaraAi.CommandStep>, onProgress: ((String) -> Unit)? = null): String {
         val completed = mutableListOf<String>()
         for ((index, step) in steps.withIndex()) {
             val label = when (step.action) {
@@ -646,10 +647,11 @@ class HomeActivity : Activity() {
             }
             setStatus("ШАГ ${index + 1} ИЗ ${steps.size}")
             setTranscript("$label…")
+            onProgress?.invoke("Шаг ${index + 1} из ${steps.size}: $label…")
             val ok = try {
                 when (step.action) {
-                    "open_youtube" -> { openApp("com.google.android.youtube", "YouTube"); true }
-                    "open_chrome" -> { openApp("com.android.chrome", "Chrome"); true }
+                    "open_youtube" -> launchPackage("com.google.android.youtube")
+                    "open_chrome" -> launchPackage("com.android.chrome")
                     "open_app" -> launchAppByName(step.value)
                     "open_settings" -> { startActivity(Intent(Settings.ACTION_SETTINGS)); true }
                     "youtube_search" -> {
@@ -1137,6 +1139,16 @@ class HomeActivity : Activity() {
     private fun showUnsupported(spokenText: String) {
         setStatus("КОМАНДА ПОКА НЕ ПОДДЕРЖИВАЕТСЯ")
         setTranscript("Я распознала: «$spokenText». Попробуй: «Открой YouTube», «Открой настройки» или «Найди видео про Rust».")
+    }
+
+    private fun launchPackage(packageName: String): Boolean {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        return try {
+            startActivity(launchIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun openApp(packageName: String, appName: String) {
