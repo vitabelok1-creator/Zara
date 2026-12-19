@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ModelSettingsActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -88,6 +89,14 @@ class ModelSettingsActivity : Activity() {
         refreshState()
     }
 
+    override fun onResume() {
+        super.onResume()
+        scope.launch {
+            modelLoaded = ZaraAi.isReady()
+            refreshState()
+        }
+    }
+
     private fun startDownload() {
         if (downloadJob?.isActive == true) {
             downloadJob?.cancel()
@@ -152,11 +161,20 @@ class ModelSettingsActivity : Activity() {
             .setMessage("Файл Qwen будет удалён из памяти приложения. При необходимости его можно скачать снова.")
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Удалить") { _, _ ->
-                ZaraAi.unload()
-                modelLoaded = false
-                val deleted = manager.deleteModel()
-                status.text = if (deleted) "Модель удалена." else "Не удалось удалить файл модели."
-                refreshState()
+                deleteButton.isEnabled = false
+                loadButton.isEnabled = false
+                scope.launch {
+                    try {
+                        ZaraAi.unload()
+                        modelLoaded = false
+                        val deleted = withContext(Dispatchers.IO) { manager.deleteModel() }
+                        status.text = if (deleted) "Модель удалена." else "Не удалось удалить файл модели."
+                    } catch (error: Exception) {
+                        status.text = "Не удалось выгрузить модель: ${error.message ?: "ошибка"}"
+                    } finally {
+                        refreshState()
+                    }
+                }
             }
             .show()
     }
