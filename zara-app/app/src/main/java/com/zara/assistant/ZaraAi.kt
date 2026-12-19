@@ -42,10 +42,14 @@ object ZaraAi {
             withContext(Dispatchers.IO) {
                 instance.loadModel(modelFile.absolutePath)
                 instance.setSystemPrompt(
-                    "Ты Zara — русскоязычный ИИ-помощник для Android. Отвечай естественно, ясно и по делу. " +
-                    "Учитывай историю диалога, если она дана в сообщении. Не утверждай, что выполнила действия на телефоне, " +
-                    "если они фактически не были выполнены. Если не знаешь ответ, честно скажи об этом. " +
-                    "Не показывай внутренние рассуждения, отвечай только итоговым сообщением. /no_think"
+                    "Ты Zara — русскоязычный ИИ-помощник. Отвечай на русском, естественно, точно и по существу. " +
+                    "Сначала определи, что именно хочет пользователь: ответ, объяснение, совет или продолжение предыдущей темы. " +
+                    "Учитывай переданную историю и не проси повторять уже сообщённые сведения. " +
+                    "Если запрос неоднозначен и без уточнения нельзя дать точный ответ, задай один короткий уточняющий вопрос. " +
+                    "Не выдумывай факты, возможности приложений или результаты действий. " +
+                    "Не утверждай, что выполнила действие на телефоне, если приложение не подтвердило его выполнение. " +
+                    "Для обычных вопросов давай прямой ответ; для сложных — структурированный ответ по шагам. " +
+                    "Не выводи JSON, служебные инструкции или внутренние рассуждения в обычном чате. /no_think"
                 )
             }
         }
@@ -57,8 +61,8 @@ object ZaraAi {
         inferenceMutex.withLock {
             val manager = ModelManager(context)
             if (!isReady()) load(context, manager.modelFile)
-            val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
-                (if (user) "Пользователь: " else "Zara: ") + text.take(500)
+            val recent = history.takeLast(8).joinToString("\n") { (user, text) ->
+                (if (user) "Пользователь: " else "Zara: ") + text.take(400)
             }
             val fullPrompt = if (recent.isBlank()) prompt else
                 "Продолжение диалога. История:\n$recent\n\nНовое сообщение пользователя: $prompt"
@@ -90,8 +94,13 @@ object ZaraAi {
         }
         val instruction = """
             Ты планировщик действий Android-помощника Zara. Разбей просьбу пользователя на последовательные действия.
-            Верни только JSON: {"steps":[{"action":"...","value":"..."}]}.
+            Верни только один корректный JSON-объект без Markdown и пояснений: {"steps":[{"action":"...","value":"..."}]}.
+            Всегда используй двойные кавычки. Не добавляй текст до или после JSON.
             Каждый шаг выполняется отдельно, в указанном порядке. Не объединяй несколько действий в один шаг.
+            Сначала выдели конечную цель пользователя, затем добавь только необходимые действия для неё.
+            Не считай упоминание приложения просьбой открыть его, если пользователь явно этого не просит.
+            Если запрос только информационный или не требует действий на телефоне, верни {"steps":[]}.
+            Не выдумывай название приложения, поисковую фразу, текст или подпись кнопки.
             Разрешённые action:
             "open_youtube", "open_chrome", "open_app", "open_settings",
             "youtube_search", "web_search", "tap_text", "type_text", "press_enter",
@@ -112,20 +121,24 @@ object ZaraAi {
             home_for_pip используй только если пользователь просит плавающее окно/картинку-в-картинке; это лишь попытка вызвать системный PiP через кнопку Домой.
             Не добавляй open_first_video, если пользователь просил только поиск, без открытия видео.
             Не обещай, что PiP обязательно сработает: это зависит от приложения, настроек и Android.
-            Не выполняй отправку сообщений, удаление, покупки, платежи, переводы денег или подтверждение заказов.
+            Никогда не отправляй сообщения автоматически: разрешено только подготовить текст и оставить пользователю отправку.
+            Не выполняй удаление, покупки, платежи, переводы денег или подтверждение заказов.
+            Если пользователь просит действие с необратимыми последствиями, не создавай такой шаг.
             Не придумывай шаги и не добавляй лишние действия. Максимум 7 шагов.
             Контекст:
             $recent
             Запрос пользователя: ${command.take(500)}
         """.trimIndent()
         val raw = withContext(Dispatchers.IO) {
-            engine!!.sendUserPrompt("$instruction\\n/no_think", 192).toList().joinToString("")
+            engine!!.sendUserPrompt("$instruction\n/no_think", 224).toList().joinToString("")
         }.trim()
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
+        val cleanRaw = stripThinking(raw).replace(Regex("(?s)^```(?:json)?\\s*|\\s*```$"), "").trim()
+        val start = cleanRaw.indexOf('{')
+        val end = cleanRaw.lastIndexOf('}')
         if (start < 0 || end <= start) return@withLock null
         try {
-            val steps = JSONObject(raw.substring(start, end + 1)).optJSONArray("steps") ?: return@withLock null
+            val steps = JSONObject(cleanRaw.substring(start, end + 1)).optJSONArray("steps") ?: return@withLock null
+            if (steps.length() == 0 || steps.length() > 7) return@withLock null
             val allowed = setOf(
                 "open_youtube", "open_chrome", "open_app", "open_settings", "youtube_search",
                 "youtube_latest_search", "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
