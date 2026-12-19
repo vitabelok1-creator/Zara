@@ -511,6 +511,7 @@ class HomeActivity : Activity() {
             val message = input.text.toString().trim()
             if (message.isNotEmpty()) {
                 chatMessages.add(true to message)
+                while (chatMessages.size > 100) chatMessages.removeAt(0)
                 saveChatHistory()
                 addChatBubble(messages, true, message)
                 input.setText("")
@@ -535,6 +536,7 @@ class HomeActivity : Activity() {
                     }
                     messages.removeView(waiting)
                     chatMessages.add(false to reply)
+                    while (chatMessages.size > 100) chatMessages.removeAt(0)
                     saveChatHistory()
                     addChatBubble(messages, false, reply)
                     send.isEnabled = true
