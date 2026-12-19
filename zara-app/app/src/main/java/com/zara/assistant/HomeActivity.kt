@@ -415,6 +415,12 @@ class HomeActivity : Activity() {
             setPadding(dp(12), 0, 0, 0)
         }
         header.addView(title, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        val scroll = android.widget.ScrollView(this)
+        val messages = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+        }
+
         val clear = TextView(this).apply {
             text = "Очистить"
             textSize = 12f
@@ -449,11 +455,6 @@ class HomeActivity : Activity() {
                 else "Локальная Qwen · если модель ещё не скачана, открой раздел «Нейросеть»"
         }
 
-        val scroll = android.widget.ScrollView(this)
-        val messages = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(dp(2), dp(8), dp(2), dp(8))
-        }
         if (chatMessages.isEmpty()) {
             addChatBubble(messages, false, "Привет! Я Zara. Напиши сообщение или надиктуй его кнопкой микрофона.")
         } else {
