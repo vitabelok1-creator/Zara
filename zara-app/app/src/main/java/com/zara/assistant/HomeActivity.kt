@@ -430,38 +430,38 @@ class HomeActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = makeSurface(16, true)
-            setOnClickListener {
-                val message = input.text.toString().trim()
-                if (message.isNotEmpty()) {
-                    chatMessages.add(true to message)
-                    addChatBubble(messages, true, message)
-                    input.setText("")
-                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                    val waiting = TextView(this@HomeActivity).apply {
-                        text = "Zara думает…"
-                        textSize = 13f
-                        setTextColor(Color.rgb(177, 154, 195))
-                        setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        send.setOnClickListener {
+            val message = input.text.toString().trim()
+            if (message.isNotEmpty()) {
+                chatMessages.add(true to message)
+                addChatBubble(messages, true, message)
+                input.setText("")
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                val waiting = TextView(this@HomeActivity).apply {
+                    text = "Zara думает…"
+                    textSize = 13f
+                    setTextColor(Color.rgb(177, 154, 195))
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                }
+                messages.addView(waiting)
+                send.isEnabled = false
+                input.isEnabled = false
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                val history = chatMessages.toList()
+                aiScope.launch {
+                    val reply = try {
+                        ZaraAi.reply(applicationContext, message, history)
+                    } catch (error: Exception) {
+                        "Не удалось получить ответ от локальной нейросети. " +
+                            (error.message ?: "Проверь, скачана ли Qwen в разделе «Нейросеть», и загрузи её в память.")
                     }
-                    messages.addView(waiting)
-                    send.isEnabled = false
-                    input.isEnabled = false
+                    messages.removeView(waiting)
+                    chatMessages.add(false to reply)
+                    addChatBubble(messages, false, reply)
+                    send.isEnabled = true
+                    input.isEnabled = true
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                    val history = chatMessages.toList()
-                    aiScope.launch {
-                        val reply = try {
-                            ZaraAi.reply(applicationContext, message, history)
-                        } catch (error: Exception) {
-                            "Не удалось получить ответ от локальной нейросети. " +
-                                (error.message ?: "Проверь, скачана ли Qwen в разделе «Нейросеть», и загрузи её в память.")
-                        }
-                        messages.removeView(waiting)
-                        chatMessages.add(false to reply)
-                        addChatBubble(messages, false, reply)
-                        send.isEnabled = true
-                        input.isEnabled = true
-                        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                    }
                 }
             }
         }
