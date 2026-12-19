@@ -31,6 +31,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class HomeActivity : Activity() {
+    companion object {
+        const val ACTION_PANEL_COMMAND = "com.zara.assistant.PANEL_COMMAND"
+        const val ACTION_PANEL_VOICE = "com.zara.assistant.PANEL_VOICE"
+        const val EXTRA_PANEL_COMMAND = "panel_command"
+    }
+
     private val requestAudioPermission = 1001
     private val requestOverlayPermission = 1002
     private val requestNotificationPermission = 1003
@@ -158,6 +164,30 @@ class HomeActivity : Activity() {
             text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)) "ФОН ВКЛ" else "ФОН"
         }
         setContentView(root)
+        consumePanelIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumePanelIntent(intent)
+    }
+
+    private fun consumePanelIntent(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_PANEL_COMMAND -> {
+                val command = intent.getStringExtra(EXTRA_PANEL_COMMAND)?.trim().orEmpty()
+                if (command.isNotBlank()) {
+                    setTranscript(command)
+                    handleVoiceCommand(command)
+                }
+                intent.action = null
+            }
+            ACTION_PANEL_VOICE -> {
+                beginVoiceInput()
+                intent.action = null
+            }
+        }
     }
 
     private fun makeSurface(radius: Int, accent: Boolean = false): GradientDrawable =
