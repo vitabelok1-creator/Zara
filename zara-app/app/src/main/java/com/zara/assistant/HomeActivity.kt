@@ -809,7 +809,7 @@ class HomeActivity : Activity() {
                         openApp("com.google.android.youtube", "YouTube")
                     target.contains("chrome") || target.contains("хром") || target.contains("браузер") ->
                         openApp("com.android.chrome", "Chrome")
-                    else -> showUnsupported(spokenText)
+                    else -> interpretVoiceCommand(spokenText)
                 }
             }
             command.startsWith("найди видео") || command.startsWith("покажи видео") || command.startsWith("видео про") -> {
@@ -831,6 +831,67 @@ class HomeActivity : Activity() {
                 }
             }
             else -> showUnsupported(spokenText)
+        }
+    }
+
+
+    private fun interpretVoiceCommand(spokenText: String) {
+        setStatus("АНАЛИЗИРУЮ КОМАНДУ")
+        setTranscript("Пытаюсь понять запрос с помощью локальной нейросети…")
+        aiScope.launch {
+            val result = try {
+                ZaraAi.interpretCommand(applicationContext, spokenText)
+            } catch (error: Exception) {
+                setStatus("НЕ УДАЛОСЬ ПОНЯТЬ КОМАНДУ")
+                setTranscript("Для свободных команд скачай Qwen в разделе «Нейросеть» и загрузи её в память. " +
+                    (error.message ?: ""))
+                return@launch
+            }
+            if (result == null) {
+                showUnsupported(spokenText)
+                return@launch
+            }
+            val action = result.optString("action", "none")
+            val value = result.optString("value", "").trim()
+            when (action) {
+                "open_youtube" -> openApp("com.google.android.youtube", "YouTube")
+                "open_chrome" -> openApp("com.android.chrome", "Chrome")
+                "open_settings" -> runDeviceAction("Открываю настройки телефона") {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                }
+                "youtube_search" -> if (value.isBlank()) showUnsupported(spokenText) else
+                    runDeviceAction("Ищу на YouTube: $value") {
+                        startActivity(Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(value))))
+                    }
+                "web_search" -> if (value.isBlank()) showUnsupported(spokenText) else
+                    runDeviceAction("Ищу в интернете: $value") {
+                        startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", value))
+                    }
+                "tap_text" -> if (value.isNotBlank() && ZaraAccessibilityService.clickText(value)) {
+                    setStatus("ГОТОВО"); setTranscript("Нажала: $value")
+                } else {
+                    setStatus("НЕ УДАЛОСЬ НАЖАТЬ"); setTranscript("Проверь доступ к специальным возможностям и видимость элемента.")
+                }
+                "type_text" -> if (value.isNotBlank() && ZaraAccessibilityService.typeText(value)) {
+                    setStatus("ТЕКСТ ВВЕДЁН"); setTranscript(value)
+                } else {
+                    setStatus("НЕ УДАЛОСЬ ВВЕСТИ ТЕКСТ"); setTranscript("Открой поле ввода и установи в нём курсор.")
+                }
+                "scroll_down" -> if (ZaraAccessibilityService.scroll(false)) {
+                    setStatus("ГОТОВО"); setTranscript("Прокрутила вниз.")
+                } else { setStatus("НУЖЕН ДОСТУП"); setTranscript("Включи службу Zara в специальных возможностях.") }
+                "scroll_up" -> if (ZaraAccessibilityService.scroll(true)) {
+                    setStatus("ГОТОВО"); setTranscript("Прокрутила вверх.")
+                } else { setStatus("НУЖЕН ДОСТУП"); setTranscript("Включи службу Zara в специальных возможностях.") }
+                "back" -> if (ZaraAccessibilityService.globalBack()) {
+                    setStatus("ГОТОВО"); setTranscript("Возвращаюсь назад.")
+                } else { setStatus("НУЖЕН ДОСТУП"); setTranscript("Включи службу Zara в специальных возможностях.") }
+                "home" -> runDeviceAction("Возвращаюсь на главный экран") {
+                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                }
+                else -> showUnsupported(spokenText)
+            }
         }
     }
 
