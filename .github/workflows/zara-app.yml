@@ -12,6 +12,10 @@ on:
       - "gradle/wrapper/**"
   workflow_dispatch:
 
+concurrency:
+  group: zara-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
