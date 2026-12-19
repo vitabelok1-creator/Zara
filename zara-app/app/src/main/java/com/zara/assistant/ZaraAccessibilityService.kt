@@ -56,7 +56,7 @@ class ZaraAccessibilityService : AccessibilityService() {
 
     private fun clickFirstVideo(): Boolean {
         val root = rootInActiveWindow ?: return false
-        val excluded = setOf("home", "shorts", "subscriptions", "library", "search", "главная", "shorts", "подписки", "вы", "назад")
+        val excluded = setOf("home", "shorts", "subscriptions", "library", "search", "главная", "подписки", "вы", "назад")
         val candidates = mutableListOf<AccessibilityNodeInfo>()
         fun collect(node: AccessibilityNodeInfo, depth: Int) {
             if (depth > 12 || candidates.size > 80) return
@@ -64,8 +64,7 @@ class ZaraAccessibilityService : AccessibilityService() {
             val normalized = label.lowercase()
             val bounds = android.graphics.Rect()
             node.getBoundsInScreen(bounds)
-            if (node.isVisibleToUser && node.isClickable && node.isEnabled &&
-                label.length >= 12 && normalized !in excluded && bounds.top > 120) {
+            if (node.isVisibleToUser && label.length >= 12 && normalized !in excluded && bounds.top > 120) {
                 candidates.add(node)
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, depth + 1) }
@@ -76,7 +75,15 @@ class ZaraAccessibilityService : AccessibilityService() {
             node.getBoundsInScreen(bounds)
             bounds.top
         } ?: return false
-        return first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        var candidate: AccessibilityNodeInfo? = first
+        var depth = 0
+        while (candidate != null && depth < 6) {
+            if (candidate.isClickable && candidate.isEnabled &&
+                candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            candidate = candidate.parent
+            depth++
+        }
+        return false
     }
 
     private fun pressImeEnter(): Boolean {
