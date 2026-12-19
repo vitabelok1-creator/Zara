@@ -42,7 +42,8 @@ object ZaraAi {
             instance.setSystemPrompt(
                 "Ты Zara — русскоязычный ИИ-помощник для Android. Отвечай естественно, ясно и по делу. " +
                 "Учитывай историю диалога, если она дана в сообщении. Не утверждай, что выполнила действия на телефоне, " +
-                "если они фактически не были выполнены. Если не знаешь ответ, честно скажи об этом."
+                "если они фактически не были выполнены. Если не знаешь ответ, честно скажи об этом. " +
+                "Не показывай внутренние рассуждения, отвечай только итоговым сообщением. /no_think"
             )
         }
         loaded = true
@@ -53,15 +54,15 @@ object ZaraAi {
         inferenceMutex.withLock {
             val manager = ModelManager(context)
             if (!isReady()) load(context, manager.modelFile)
-            val recent = history.takeLast(12).joinToString("\n") { (user, text) ->
-                (if (user) "Пользователь: " else "Zara: ") + text
+            val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
+                (if (user) "Пользователь: " else "Zara: ") + text.take(500)
             }
             val fullPrompt = if (recent.isBlank()) prompt else
                 "Продолжение диалога. История:\n$recent\n\nНовое сообщение пользователя: $prompt"
             val tokens = withContext(Dispatchers.IO) {
-                engine!!.sendUserPrompt(fullPrompt, 512).toList()
+                engine!!.sendUserPrompt("$fullPrompt\n/no_think", 256).toList()
             }
-            tokens.joinToString("").trim().ifBlank {
+            stripThinking(tokens.joinToString("")).ifBlank {
                 "Не удалось сформировать ответ. Попробуй переформулировать вопрос."
             }
         }
@@ -97,7 +98,7 @@ object ZaraAi {
             Текущая просьба пользователя: ${command.take(500)}
         """.trimIndent()
         val raw = withContext(Dispatchers.IO) {
-            engine!!.sendUserPrompt(instruction, 180).toList().joinToString("")
+            engine!!.sendUserPrompt("$instruction\n/no_think", 96).toList().joinToString("")
         }.trim()
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
@@ -112,6 +113,15 @@ object ZaraAi {
             }
         } catch (_: Exception) { null }
         }
+
+    /** Remove Qwen3 private reasoning blocks before showing output in the chat. */
+    private fun stripThinking(raw: String): String {
+        var result = raw
+        result = result.replace(Regex("(?is)<think>.*?</think>"), "")
+        result = result.replace(Regex("(?is)<think>.*$"), "")
+        result = result.replace("</think>", "")
+        return result.trim()
+    }
 
     suspend fun unload() = inferenceMutex.withLock {
         withContext(Dispatchers.IO) {
