@@ -21,6 +21,11 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.EditText
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class HomeActivity : Activity() {
     private val requestAudioPermission = 1001
@@ -38,6 +43,7 @@ class HomeActivity : Activity() {
     private lateinit var wakeButton: TextView
     private var drawerRoot: View? = null
     private val chatMessages = mutableListOf<Pair<Boolean, String>>()
+    private val aiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -431,10 +437,31 @@ class HomeActivity : Activity() {
                     addChatBubble(messages, true, message)
                     input.setText("")
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                    val reply = "Интерфейс чата готов, но нейросеть пока не подключена. На следующем этапе добавим локальную модель ИИ."
-                    chatMessages.add(false to reply)
-                    addChatBubble(messages, false, reply)
+                    val waiting = TextView(this@HomeActivity).apply {
+                        text = "Zara думает…"
+                        textSize = 13f
+                        setTextColor(Color.rgb(177, 154, 195))
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                    }
+                    messages.addView(waiting)
+                    send.isEnabled = false
+                    input.isEnabled = false
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                    val history = chatMessages.toList()
+                    aiScope.launch {
+                        val reply = try {
+                            ZaraAi.reply(applicationContext, message, history)
+                        } catch (error: Exception) {
+                            "Не удалось получить ответ от локальной нейросети. " +
+                                (error.message ?: "Проверь, скачана ли Qwen в разделе «Нейросеть», и загрузи её в память.")
+                        }
+                        messages.removeView(waiting)
+                        chatMessages.add(false to reply)
+                        addChatBubble(messages, false, reply)
+                        send.isEnabled = true
+                        input.isEnabled = true
+                        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                    }
                 }
             }
         }
