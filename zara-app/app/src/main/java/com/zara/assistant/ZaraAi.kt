@@ -81,6 +81,8 @@ object ZaraAi {
         command: String,
         history: List<Pair<Boolean, String>> = emptyList()
     ): List<CommandStep>? = inferenceMutex.withLock {
+        // Common YouTube tasks are parsed locally: no Qwen generation is needed.
+        quickYouTubePlan(command)?.let { return@withLock it }
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
         val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
@@ -126,7 +128,7 @@ object ZaraAi {
             val steps = JSONObject(raw.substring(start, end + 1)).optJSONArray("steps") ?: return@withLock null
             val allowed = setOf(
                 "open_youtube", "open_chrome", "open_app", "open_settings", "youtube_search",
-                "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
+                "youtube_latest_search", "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
                 "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home"
             )
             val parsed = mutableListOf<CommandStep>()
@@ -144,6 +146,27 @@ object ZaraAi {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun quickYouTubePlan(command: String): List<CommandStep>? {
+        val normalized = command.lowercase()
+        val isYouTube = normalized.contains("youtube") || normalized.contains("ютуб") || normalized.contains("ютюб")
+        if (!isYouTube && !normalized.contains("канал")) return null
+        val wantsLatest = normalized.contains("последн") || normalized.contains("нов") ||
+            normalized.contains("свежее") || normalized.contains("последнее видео")
+        val wantsOpen = normalized.contains("открой") || normalized.contains("включи") || normalized.contains("покажи")
+        if (!wantsLatest || !wantsOpen) return null
+
+        val bracketName = Regex("\\(([^)]+)\\)").find(command)?.groupValues?.getOrNull(1)?.trim()
+        val channelName = bracketName ?: Regex(
+            "(?iu)канал\\s+(.+?)(?:\\s+и\\s+открой|\\s+и\\s+найди|\\s+последн.*|$)"
+        ).find(command)?.groupValues?.getOrNull(1)?.trim()
+        val query = channelName?.takeIf { it.isNotBlank() } ?: return null
+        return listOf(
+            CommandStep("open_youtube", ""),
+            CommandStep("youtube_latest_search", query),
+            CommandStep("open_first_video", "")
+        )
     }
 
     /** Remove Qwen3 private reasoning blocks before showing output in the chat. */
