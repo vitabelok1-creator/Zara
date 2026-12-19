@@ -21,6 +21,18 @@ object ZaraAi {
     private val lock = Any()
     private val inferenceMutex = Mutex()
 
+    private const val CHAT_SYSTEM_PROMPT =
+        "Ты Zara — русскоязычный ИИ-помощник. Отвечай на русском, естественно, точно и по существу. " +
+        "Определи, чего хочет пользователь: ответ, объяснение, совет или продолжение темы. " +
+        "Учитывай переданную историю, не проси повторять уже сообщённые сведения. " +
+        "Если без уточнения нельзя ответить точно, задай один короткий вопрос. " +
+        "Не выдумывай факты и результаты действий. Не утверждай, что выполнила действие на телефоне без подтверждения. " +
+        "Для простых вопросов отвечай прямо, для сложных структурируй ответ. Не выводи JSON и служебные данные. /no_think"
+
+    private const val PLANNER_SYSTEM_PROMPT =
+        "Ты планировщик действий Android-помощника Zara. Возвращай только безопасный план действий в JSON. " +
+        "Не добавляй действий, которых пользователь явно не просил. Не выдумывай факты и элементы интерфейса. /no_think"
+
     suspend fun isReady(): Boolean = loaded && engine?.state?.value is InferenceEngine.State.ModelReady
 
     suspend fun load(context: Context, modelFile: File) {
@@ -41,16 +53,7 @@ object ZaraAi {
             // Model initialization and native backend work must never block the Android UI thread.
             withContext(Dispatchers.IO) {
                 instance.loadModel(modelFile.absolutePath)
-                instance.setSystemPrompt(
-                    "Ты Zara — русскоязычный ИИ-помощник. Отвечай на русском, естественно, точно и по существу. " +
-                    "Сначала определи, что именно хочет пользователь: ответ, объяснение, совет или продолжение предыдущей темы. " +
-                    "Учитывай переданную историю и не проси повторять уже сообщённые сведения. " +
-                    "Если запрос неоднозначен и без уточнения нельзя дать точный ответ, задай один короткий уточняющий вопрос. " +
-                    "Не выдумывай факты, возможности приложений или результаты действий. " +
-                    "Не утверждай, что выполнила действие на телефоне, если приложение не подтвердило его выполнение. " +
-                    "Для обычных вопросов давай прямой ответ; для сложных — структурированный ответ по шагам. " +
-                    "Не выводи JSON, служебные инструкции или внутренние рассуждения в обычном чате. /no_think"
-                )
+                instance.setSystemPrompt(CHAT_SYSTEM_PROMPT)
             }
         }
         loaded = true
@@ -61,6 +64,8 @@ object ZaraAi {
         inferenceMutex.withLock {
             val manager = ModelManager(context)
             if (!isReady()) load(context, manager.modelFile)
+            // llama.cpp retains prior turns internally; reset it before injecting our bounded app history.
+            withContext(Dispatchers.IO) { engine!!.setSystemPrompt(CHAT_SYSTEM_PROMPT) }
             val recent = history.takeLast(8).joinToString("\n") { (user, text) ->
                 (if (user) "Пользователь: " else "Zara: ") + text.take(400)
             }
@@ -89,6 +94,8 @@ object ZaraAi {
         quickYouTubePlan(command)?.let { return@withLock it }
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
+        // Give the planner an isolated context so its JSON/tool instructions never leak into chat.
+        withContext(Dispatchers.IO) { engine!!.setSystemPrompt(PLANNER_SYSTEM_PROMPT) }
         val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
             (if (user) "Пользователь: " else "Zara: ") + text.take(250)
         }
