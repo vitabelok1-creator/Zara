@@ -21,6 +21,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.EditText
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,6 +50,7 @@ class HomeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
+        restoreChatHistory()
         window.statusBarColor = Color.rgb(5, 4, 7)
         window.navigationBarColor = Color.rgb(5, 4, 7)
 
@@ -351,6 +354,30 @@ class HomeActivity : Activity() {
         }
     }
 
+
+    private fun restoreChatHistory() {
+        chatMessages.clear()
+        val raw = getSharedPreferences("zara_chat", MODE_PRIVATE).getString("history", "[]") ?: "[]"
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until minOf(array.length(), 100)) {
+                val item = array.optJSONObject(i) ?: continue
+                chatMessages.add(item.optBoolean("user") to item.optString("text"))
+            }
+        } catch (_: Exception) {
+            chatMessages.clear()
+        }
+    }
+
+    private fun saveChatHistory() {
+        val array = JSONArray()
+        chatMessages.takeLast(100).forEach { (user, message) ->
+            array.put(JSONObject().put("user", user).put("text", message))
+        }
+        getSharedPreferences("zara_chat", MODE_PRIVATE).edit()
+            .putString("history", array.toString()).apply()
+    }
+
     private fun showChatScreen() {
         val dialog = android.app.Dialog(this)
         val page = android.widget.LinearLayout(this).apply {
@@ -382,7 +409,27 @@ class HomeActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(dp(12), 0, 0, 0)
         }
-        header.addView(title)
+        header.addView(title, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        val clear = TextView(this).apply {
+            text = "Очистить"
+            textSize = 12f
+            setTextColor(Color.rgb(205, 174, 231))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@HomeActivity)
+                    .setTitle("Очистить переписку?")
+                    .setMessage("История чата будет удалена с этого телефона.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Очистить") { _, _ ->
+                        chatMessages.clear()
+                        saveChatHistory()
+                        messages.removeAllViews()
+                        addChatBubble(messages, false, "История очищена. Можем начать новый разговор.")
+                    }.show()
+            }
+        }
+        header.addView(clear)
         page.addView(header, android.widget.LinearLayout.LayoutParams(-1, dp(54)))
 
         val hint = TextView(this).apply {
@@ -435,6 +482,7 @@ class HomeActivity : Activity() {
             val message = input.text.toString().trim()
             if (message.isNotEmpty()) {
                 chatMessages.add(true to message)
+                saveChatHistory()
                 addChatBubble(messages, true, message)
                 input.setText("")
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
@@ -448,7 +496,7 @@ class HomeActivity : Activity() {
                 send.isEnabled = false
                 input.isEnabled = false
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                val history = chatMessages.toList()
+                val history = chatMessages.dropLast(1).toList()
                 aiScope.launch {
                     val reply = try {
                         ZaraAi.reply(applicationContext, message, history)
@@ -458,6 +506,7 @@ class HomeActivity : Activity() {
                     }
                     messages.removeView(waiting)
                     chatMessages.add(false to reply)
+                    saveChatHistory()
                     addChatBubble(messages, false, reply)
                     send.isEnabled = true
                     input.isEnabled = true
