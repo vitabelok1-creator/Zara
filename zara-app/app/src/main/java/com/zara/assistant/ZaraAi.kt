@@ -111,9 +111,9 @@ object ZaraAi {
         } catch (_: Exception) { null }
         }
 
-    fun unload() {
-        engine?.let {
-            try { it.cleanUp() } catch (_: Exception) { }
+    suspend fun unload() = inferenceMutex.withLock {
+        withContext(Dispatchers.IO) {
+            engine?.let { it.cleanUp() }
         }
         loaded = false
     }
