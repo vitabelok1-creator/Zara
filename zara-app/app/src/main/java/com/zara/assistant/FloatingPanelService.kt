@@ -133,7 +133,7 @@ class FloatingPanelService : Service() {
         inputView = EditText(this).apply {
             hint = "Сообщение Zara..."
             textSize = 13f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(139, 123, 151))
             setPadding(dp(10), 0, dp(8), 0)
