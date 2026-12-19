@@ -38,13 +38,16 @@ object ZaraAi {
         }
         if (state is InferenceEngine.State.Error) throw state.exception
         if (state !is InferenceEngine.State.ModelReady) {
-            instance.loadModel(modelFile.absolutePath)
-            instance.setSystemPrompt(
-                "Ты Zara — русскоязычный ИИ-помощник для Android. Отвечай естественно, ясно и по делу. " +
-                "Учитывай историю диалога, если она дана в сообщении. Не утверждай, что выполнила действия на телефоне, " +
-                "если они фактически не были выполнены. Если не знаешь ответ, честно скажи об этом. " +
-                "Не показывай внутренние рассуждения, отвечай только итоговым сообщением. /no_think"
-            )
+            // Model initialization and native backend work must never block the Android UI thread.
+            withContext(Dispatchers.IO) {
+                instance.loadModel(modelFile.absolutePath)
+                instance.setSystemPrompt(
+                    "Ты Zara — русскоязычный ИИ-помощник для Android. Отвечай естественно, ясно и по делу. " +
+                    "Учитывай историю диалога, если она дана в сообщении. Не утверждай, что выполнила действия на телефоне, " +
+                    "если они фактически не были выполнены. Если не знаешь ответ, честно скажи об этом. " +
+                    "Не показывай внутренние рассуждения, отвечай только итоговым сообщением. /no_think"
+                )
+            }
         }
         loaded = true
     }
