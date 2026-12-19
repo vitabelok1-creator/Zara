@@ -632,6 +632,9 @@ class HomeActivity : Activity() {
                 openApp("com.android.chrome", "Chrome")
                 "Открываю Chrome."
             }
+            "open_app" -> if (value.isBlank()) "Уточни, какое приложение открыть."
+                else if (launchAppByName(value)) "Открываю $value."
+                else "Не нашла приложение «$value» среди доступных для запуска."
             "open_settings" -> {
                 startActivity(Intent(Settings.ACTION_SETTINGS))
                 "Открываю настройки телефона."
@@ -1079,6 +1082,11 @@ class HomeActivity : Activity() {
             when (action) {
                 "open_youtube" -> openApp("com.google.android.youtube", "YouTube")
                 "open_chrome" -> openApp("com.android.chrome", "Chrome")
+                "open_app" -> if (value.isNotBlank() && launchAppByName(value)) {
+                    setStatus("ГОТОВО"); setTranscript("Открываю $value.")
+                } else {
+                    setStatus("ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"); setTranscript("Не удалось найти приложение «$value».")
+                }
                 "open_settings" -> runDeviceAction("Открываю настройки телефона") {
                     startActivity(Intent(Settings.ACTION_SETTINGS))
                 }
@@ -1136,6 +1144,37 @@ class HomeActivity : Activity() {
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
                 ?: throw ActivityNotFoundException("$appName не установлено")
             startActivity(launchIntent)
+        }
+    }
+
+    /**
+     * Finds an installed launcher app by its visible Russian or English label.
+     * Android package visibility is limited to launcher activities declared in manifest queries.
+     */
+    private fun launchAppByName(requestedName: String): Boolean {
+        val wanted = requestedName.lowercase(Locale("ru", "RU"))
+            .replace(Regex("[^\\p{L}\\p{N}]"), "")
+        if (wanted.isBlank()) return false
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val candidates = try {
+            packageManager.queryIntentActivities(launcher, 0)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val match = candidates.firstOrNull { info ->
+            val label = info.loadLabel(packageManager).toString()
+                .lowercase(Locale("ru", "RU")).replace(Regex("[^\\p{L}\\p{N}]"), "")
+            label == wanted || label.contains(wanted) || wanted.contains(label)
+        } ?: return false
+        val launchIntent = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
+            ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(match.activityInfo.packageName, match.activityInfo.name)
+        return try {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launchIntent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
