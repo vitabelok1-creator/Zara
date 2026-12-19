@@ -345,10 +345,13 @@ class HomeActivity : Activity() {
     }
 
     private fun showFeaturesScreen() {
-        showAppScreen("Возможности", "Что Zara умеет сейчас") {
-            addScreenCard("Голосовые команды", "Распознаёт русскую речь и выполняет поддерживаемые команды.")
-            addScreenCard("Приложения и поиск", "Открывает YouTube и Chrome, ищет видео и информацию в интернете.")
-            addScreenCard("Управление экраном", "Нажатия, ввод текста и прокрутка. Требуется разрешение специальных возможностей.", "Настроить") {
+        showAppScreen("Возможности", "Общая система голоса, чата и управления телефоном") {
+            addScreenCard("Локальная нейросеть Qwen", "Отвечает на вопросы и разбирает свободные русские команды прямо на телефоне. Нужна предварительная загрузка модели.", "Настроить") {
+                startActivity(Intent(this@HomeActivity, ModelSettingsActivity::class.java))
+            }
+            addScreenCard("Чат и голосовой ввод", "Можно писать сообщения или надиктовывать их. История чата сохраняется на телефоне.")
+            addScreenCard("Единый контекст", "Голосовые команды и переписка используют общую историю, чтобы Zara учитывала предыдущие сообщения.")
+            addScreenCard("Управление телефоном", "Открытие приложений, поиск, нажатия, ввод текста, прокрутка и возврат назад.", "Настроить") {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             addScreenCard("Фоновая активация", "Локальное распознавание ключевой фразы «Зара».", "Настроить") { showSettingsScreen() }
@@ -435,12 +438,16 @@ class HomeActivity : Activity() {
         page.addView(header, android.widget.LinearLayout.LayoutParams(-1, dp(54)))
 
         val hint = TextView(this).apply {
-            text = "Текстовое общение с помощником"
+            text = "Проверяю состояние локальной нейросети…"
             textSize = 12f
             setTextColor(Color.rgb(177, 154, 195))
             setPadding(dp(4), dp(2), 0, dp(8))
         }
         page.addView(hint)
+        aiScope.launch {
+            hint.text = if (ZaraAi.isReady()) "Qwen загружена · чат и голос работают на общей нейросети"
+                else "Локальная Qwen · если модель ещё не скачана, открой раздел «Нейросеть»"
+        }
 
         val scroll = android.widget.ScrollView(this)
         val messages = android.widget.LinearLayout(this).apply {
