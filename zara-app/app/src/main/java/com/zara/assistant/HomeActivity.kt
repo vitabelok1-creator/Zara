@@ -165,6 +165,9 @@ class HomeActivity : Activity() {
             text = if (getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)) "ФОН ВКЛ" else "ФОН"
         }
         setContentView(root)
+        // The conversation is the app's home screen; keep the legacy landing view underneath
+        // only as a fallback for existing navigation paths.
+        showChatScreen()
         consumePanelIntent(intent)
     }
 
@@ -434,17 +437,27 @@ class HomeActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(218, 183, 248))
             background = makeSurface(15)
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener { finish() }
         }
         header.addView(back, android.widget.LinearLayout.LayoutParams(dp(46), dp(46)))
         val title = TextView(this).apply {
-            text = "Zara"
-            textSize = 20f
+            text = "Zara  ·  ИИ-помощник"
+            textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             setPadding(dp(12), 0, 0, 0)
         }
         header.addView(title, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        val settings = TextView(this).apply {
+            text = "⚙"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(205, 174, 231))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = "Настройки Zara"
+            setOnClickListener { showSettingsScreen() }
+        }
+        header.addView(settings, android.widget.LinearLayout.LayoutParams(dp(42), dp(46)))
         val scroll = android.widget.ScrollView(this)
         val messages = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
