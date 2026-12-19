@@ -146,7 +146,7 @@ object ZaraAi {
             )
             val parsed = mutableListOf<CommandStep>()
             for (index in 0 until minOf(steps.length(), 7)) {
-                val item = steps.optJSONObject(index) ?: continue
+                val item = steps.optJSONObject(index) ?: return@withLock null
                 val action = item.optString("action", "none")
                 val value = item.optString("value", "").trim().take(300)
                 if (action !in allowed) return@withLock null
