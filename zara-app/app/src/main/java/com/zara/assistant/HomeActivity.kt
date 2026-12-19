@@ -448,7 +448,7 @@ class HomeActivity : Activity() {
             setPadding(dp(2), dp(8), dp(2), dp(8))
         }
         if (chatMessages.isEmpty()) {
-            addChatBubble(messages, false, "Привет! Чат уже готов. Подключение нейросети будет добавлено отдельным этапом.")
+            addChatBubble(messages, false, "Привет! Я Zara. Напиши сообщение или надиктуй его кнопкой микрофона.")
         } else {
             chatMessages.forEach { item -> addChatBubble(messages, item.first, item.second) }
         }
@@ -921,20 +921,24 @@ class HomeActivity : Activity() {
     }
 
 
+
     private fun interpretVoiceCommand(spokenText: String) {
         setStatus("АНАЛИЗИРУЮ КОМАНДУ")
         setTranscript("Пытаюсь понять запрос с помощью локальной нейросети…")
         aiScope.launch {
+            val history = chatMessages.takeLast(12).toList()
             val result = try {
-                ZaraAi.interpretCommand(applicationContext, spokenText)
+                ZaraAi.interpretCommand(applicationContext, spokenText, history)
             } catch (error: Exception) {
                 setStatus("НЕ УДАЛОСЬ ПОНЯТЬ КОМАНДУ")
                 setTranscript("Для свободных команд скачай Qwen в разделе «Нейросеть» и загрузи её в память. " +
                     (error.message ?: ""))
+                addVoiceExchange(spokenText, transcript.text.toString())
                 return@launch
             }
             if (result == null) {
                 showUnsupported(spokenText)
+                addVoiceExchange(spokenText, transcript.text.toString())
                 return@launch
             }
             val action = result.optString("action", "none")
@@ -978,7 +982,15 @@ class HomeActivity : Activity() {
                 }
                 else -> showUnsupported(spokenText)
             }
+            addVoiceExchange(spokenText, transcript.text.toString())
         }
+    }
+
+    private fun addVoiceExchange(command: String, result: String) {
+        chatMessages.add(true to command)
+        chatMessages.add(false to result)
+        while (chatMessages.size > 100) chatMessages.removeAt(0)
+        saveChatHistory()
     }
 
     private fun showUnsupported(spokenText: String) {
