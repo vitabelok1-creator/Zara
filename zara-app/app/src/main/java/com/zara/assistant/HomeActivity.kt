@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class HomeActivity : Activity() {
     companion object {
@@ -606,66 +607,108 @@ class HomeActivity : Activity() {
     ): String {
         val normalized = message.lowercase(Locale("ru", "RU")).trim()
         val looksLikeCommand = normalized.startsWith("открой ") ||
-            normalized.startsWith("запусти ") ||
-            normalized.startsWith("нажми ") ||
-            normalized.startsWith("введи ") ||
-            normalized.startsWith("напиши ") ||
-            normalized.startsWith("прокрути ") ||
-            normalized.startsWith("листай ") ||
-            normalized.startsWith("найди ") ||
-            normalized.startsWith("поищи ") ||
-            normalized.startsWith("загугли ") ||
+            normalized.startsWith("запусти ") || normalized.startsWith("нажми ") ||
+            normalized.startsWith("введи ") || normalized.startsWith("напиши ") ||
+            normalized.startsWith("прокрути ") || normalized.startsWith("листай ") ||
+            normalized.startsWith("найди ") || normalized.startsWith("найти ") ||
+            normalized.startsWith("поищи ") || normalized.startsWith("загугли ") ||
+            normalized.contains("плавающ") || normalized.contains("картинке-в-картинке") ||
+            normalized.contains("youtube") || normalized.contains("ютуб") ||
             normalized in listOf("назад", "домой", "вниз", "вверх", "открой настройки")
 
         if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history)
+        val steps = ZaraAi.planCommand(applicationContext, message, history)
+            ?: return "Не получилось составить безопасный план действий. Попробуй уточнить запрос."
+        return executeCommandPlan(steps)
+    }
 
-        val result = ZaraAi.interpretCommand(applicationContext, message, history)
-            ?: return "Я не смогла распознать эту команду. Попробуй сформулировать её иначе."
-        val action = result.optString("action", "none")
-        val value = result.optString("value", "").trim()
-        return when (action) {
-            "open_youtube" -> {
-                openApp("com.google.android.youtube", "YouTube")
-                "Открываю YouTube."
+    private suspend fun executeCommandPlan(steps: List<ZaraAi.CommandStep>): String {
+        val completed = mutableListOf<String>()
+        for ((index, step) in steps.withIndex()) {
+            val label = when (step.action) {
+                "open_youtube" -> "Открываю YouTube"
+                "open_chrome" -> "Открываю Chrome"
+                "open_app" -> "Открываю ${step.value}"
+                "youtube_search" -> "Ищу на YouTube: ${step.value}"
+                "web_search" -> "Ищу в интернете: ${step.value}"
+                "wait_for_text" -> "Жду появления: ${step.value}"
+                "open_first_video" -> "Открываю первое видео"
+                "home_for_pip" -> "Пробую включить плавающее окно"
+                "tap_text" -> "Нажимаю: ${step.value}"
+                "type_text" -> "Ввожу текст"
+                "press_enter" -> "Запускаю поиск"
+                "open_settings" -> "Открываю настройки"
+                "scroll_down" -> "Прокручиваю вниз"
+                "scroll_up" -> "Прокручиваю вверх"
+                "back" -> "Возвращаюсь назад"
+                "home" -> "Перехожу на главный экран"
+                else -> "Выполняю действие"
             }
-            "open_chrome" -> {
-                openApp("com.android.chrome", "Chrome")
-                "Открываю Chrome."
+            setStatus("ШАГ ${index + 1} ИЗ ${steps.size}")
+            setTranscript("$label…")
+            val ok = try {
+                when (step.action) {
+                    "open_youtube" -> { openApp("com.google.android.youtube", "YouTube"); true }
+                    "open_chrome" -> { openApp("com.android.chrome", "Chrome"); true }
+                    "open_app" -> launchAppByName(step.value)
+                    "open_settings" -> { startActivity(Intent(Settings.ACTION_SETTINGS)); true }
+                    "youtube_search" -> {
+                        startActivity(Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(step.value))))
+                        delay(2800)
+                        true
+                    }
+                    "web_search" -> {
+                        startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", step.value))
+                        delay(1800)
+                        true
+                    }
+                    "wait_for_text" -> waitForVisibleText(step.value, 7000)
+                    "open_first_video" -> ZaraAccessibilityService.clickFirstVideoResult()
+                    "tap_text" -> ZaraAccessibilityService.clickText(step.value)
+                    "type_text" -> ZaraAccessibilityService.typeText(step.value)
+                    "press_enter" -> ZaraAccessibilityService.pressEnter()
+                    "home_for_pip" -> ZaraAccessibilityService.goHome()
+                    "scroll_down" -> ZaraAccessibilityService.scroll(false)
+                    "scroll_up" -> ZaraAccessibilityService.scroll(true)
+                    "back" -> ZaraAccessibilityService.globalBack()
+                    "home" -> ZaraAccessibilityService.goHome()
+                    else -> false
+                }
+            } catch (_: Exception) { false }
+
+            if (!ok) {
+                val message = "Остановилась на шаге ${index + 1} из ${steps.size}: не удалось выполнить «$label». " +
+                    "Убедись, что Zara разрешён доступ к специальным возможностям и нужный экран открыт."
+                setStatus("ЦЕПОЧКА ОСТАНОВЛЕНА")
+                setTranscript(message)
+                return (completed + message).joinToString("\\n")
             }
-            "open_app" -> if (value.isBlank()) "Уточни, какое приложение открыть."
-                else if (launchAppByName(value)) "Открываю $value."
-                else "Не нашла приложение «$value» среди доступных для запуска."
-            "open_settings" -> {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-                "Открываю настройки телефона."
+            completed.add("✓ $label")
+            when (step.action) {
+                "open_youtube", "open_chrome", "open_app" -> delay(1400)
+                "open_first_video" -> delay(1800)
+                "home_for_pip" -> delay(900)
+                "tap_text", "type_text", "press_enter" -> delay(500)
+                else -> delay(350)
             }
-            "youtube_search" -> if (value.isBlank()) "Уточни, что найти на YouTube." else {
-                startActivity(Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(value))))
-                "Ищу на YouTube: $value"
-            }
-            "web_search" -> if (value.isBlank()) "Уточни поисковый запрос." else {
-                startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", value))
-                "Ищу в интернете: $value"
-            }
-            "tap_text" -> if (value.isNotBlank() && ZaraAccessibilityService.clickText(value))
-                "Нажала: $value"
-            else "Не удалось нажать «$value». Проверь, что Zara разрешён доступ и элемент виден на экране."
-            "type_text" -> if (value.isNotBlank() && ZaraAccessibilityService.typeText(value))
-                "Текст введён."
-            else "Не удалось ввести текст. Открой поле ввода и установи в нём курсор."
-            "scroll_down" -> if (ZaraAccessibilityService.scroll(false)) "Прокручиваю вниз."
-                else "Не удалось прокрутить экран. Проверь доступ Zara."
-            "scroll_up" -> if (ZaraAccessibilityService.scroll(true)) "Прокручиваю вверх."
-                else "Не удалось прокрутить экран. Проверь доступ Zara."
-            "back" -> if (ZaraAccessibilityService.globalBack()) "Возвращаюсь назад."
-                else "Не удалось вернуться назад. Проверь доступ Zara."
-            "home" -> {
-                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                "Возвращаюсь на главный экран."
-            }
-            else -> ZaraAi.reply(applicationContext, message, history)
         }
+        val result = completed.joinToString("\\n") +
+            if (steps.any { it.action == "home_for_pip" })
+                "\\nПопытка PiP выполнена. Плавающее окно появится только если YouTube и настройки телефона разрешают PiP."
+            else "\\nВсе шаги выполнены."
+        setStatus("ЦЕПОЧКА ЗАВЕРШЕНА")
+        setTranscript(result)
+        return result
+    }
+
+    private suspend fun waitForVisibleText(query: String, timeoutMs: Long): Boolean {
+        val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (ZaraAccessibilityService.hasVisibleText(query)) return true
+            delay(350)
+        }
+        return false
     }
 
     private fun addChatBubble(container: android.widget.LinearLayout, fromUser: Boolean, message: String) {
@@ -990,6 +1033,9 @@ class HomeActivity : Activity() {
             .trim().removePrefix("зара ").trim()
         setStatus("КОМАНДА РАСПОЗНАНА")
         when {
+            command.contains(" и ") || (command.contains("ютуб") || command.contains("youtube") || command.contains("ютюб")) &&
+                (command.contains("найди") || command.contains("найти") || command.contains("видео") || command.contains("плавающ") || command.contains("окно")) ->
+                interpretVoiceCommand(spokenText)
             command in listOf("открой настройки", "открой настройки телефона", "настройки") ->
                 runDeviceAction("Открываю настройки телефона") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             command in listOf("домой", "на главный экран", "вернись домой") ->
@@ -1059,71 +1105,25 @@ class HomeActivity : Activity() {
 
 
     private fun interpretVoiceCommand(spokenText: String) {
-        setStatus("АНАЛИЗИРУЮ КОМАНДУ")
-        setTranscript("Пытаюсь понять запрос с помощью локальной нейросети…")
+        setStatus("СОСТАВЛЯЮ ПЛАН")
+        setTranscript("Разбираю запрос на последовательные действия…")
         aiScope.launch {
             val history = chatMessages.takeLast(12).toList()
-            val result = try {
-                ZaraAi.interpretCommand(applicationContext, spokenText, history)
+            val steps = try {
+                ZaraAi.planCommand(applicationContext, spokenText, history)
             } catch (error: Exception) {
-                setStatus("НЕ УДАЛОСЬ ПОНЯТЬ КОМАНДУ")
-                setTranscript("Для свободных команд скачай Qwen в разделе «Нейросеть» и загрузи её в память. " +
-                    (error.message ?: ""))
+                setStatus("НЕ УДАЛОСЬ СОСТАВИТЬ ПЛАН")
+                setTranscript("Проверь, что локальная модель Qwen загружена. ${error.message ?: ""}")
                 addVoiceExchange(spokenText, transcript.text.toString())
                 return@launch
             }
-            if (result == null) {
+            if (steps == null) {
                 showUnsupported(spokenText)
                 addVoiceExchange(spokenText, transcript.text.toString())
                 return@launch
             }
-            val action = result.optString("action", "none")
-            val value = result.optString("value", "").trim()
-            when (action) {
-                "open_youtube" -> openApp("com.google.android.youtube", "YouTube")
-                "open_chrome" -> openApp("com.android.chrome", "Chrome")
-                "open_app" -> if (value.isNotBlank() && launchAppByName(value)) {
-                    setStatus("ГОТОВО"); setTranscript("Открываю $value.")
-                } else {
-                    setStatus("ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"); setTranscript("Не удалось найти приложение «$value».")
-                }
-                "open_settings" -> runDeviceAction("Открываю настройки телефона") {
-                    startActivity(Intent(Settings.ACTION_SETTINGS))
-                }
-                "youtube_search" -> if (value.isBlank()) showUnsupported(spokenText) else
-                    runDeviceAction("Ищу на YouTube: $value") {
-                        startActivity(Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(value))))
-                    }
-                "web_search" -> if (value.isBlank()) showUnsupported(spokenText) else
-                    runDeviceAction("Ищу в интернете: $value") {
-                        startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", value))
-                    }
-                "tap_text" -> if (value.isNotBlank() && ZaraAccessibilityService.clickText(value)) {
-                    setStatus("ГОТОВО"); setTranscript("Нажала: $value")
-                } else {
-                    setStatus("НЕ УДАЛОСЬ НАЖАТЬ"); setTranscript("Проверь доступ к специальным возможностям и видимость элемента.")
-                }
-                "type_text" -> if (value.isNotBlank() && ZaraAccessibilityService.typeText(value)) {
-                    setStatus("ТЕКСТ ВВЕДЁН"); setTranscript(value)
-                } else {
-                    setStatus("НЕ УДАЛОСЬ ВВЕСТИ ТЕКСТ"); setTranscript("Открой поле ввода и установи в нём курсор.")
-                }
-                "scroll_down" -> if (ZaraAccessibilityService.scroll(false)) {
-                    setStatus("ГОТОВО"); setTranscript("Прокрутила вниз.")
-                } else { setStatus("НУЖЕН ДОСТУП"); setTranscript("Включи службу Zara в специальных возможностях.") }
-                "scroll_up" -> if (ZaraAccessibilityService.scroll(true)) {
-                    setStatus("ГОТОВО"); setTranscript("Прокрутила вверх.")
-                } else { setStatus("НУЖЕН ДОСТУП"); setTranscript("Включи службу Zara в специальных возможностях.") }
-                "back" -> if (ZaraAccessibilityService.globalBack()) {
-                    setStatus("ГОТОВО"); setTranscript("Возвращаюсь назад.")
-                } else { setStatus("НУЖЕН ДОСТУП"); setTranscript("Включи службу Zara в специальных возможностях.") }
-                "home" -> runDeviceAction("Возвращаюсь на главный экран") {
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                }
-                else -> showUnsupported(spokenText)
-            }
-            addVoiceExchange(spokenText, transcript.text.toString())
+            val result = executeCommandPlan(steps)
+            addVoiceExchange(spokenText, result)
         }
     }
 
