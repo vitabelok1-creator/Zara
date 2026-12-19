@@ -559,10 +559,10 @@ class HomeActivity : Activity() {
                 val history = chatMessages.dropLast(1).toList()
                 aiScope.launch {
                     val reply = try {
-                        ZaraAi.reply(applicationContext, message, history)
+                        respondToChatMessage(message, history)
                     } catch (error: Exception) {
-                        "Не удалось получить ответ от локальной нейросети. " +
-                            (error.message ?: "Проверь, скачана ли Qwen в разделе «Нейросеть», и загрузи её в память.")
+                        "Не удалось обработать сообщение. " +
+                            (error.message ?: "Проверь, что локальная модель Qwen загружена.")
                     }
                     messages.removeView(waiting)
                     chatMessages.add(false to reply)
@@ -593,6 +593,75 @@ class HomeActivity : Activity() {
             chatWindow.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
                 android.view.WindowManager.LayoutParams.MATCH_PARENT)
             chatWindow.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
+
+    /**
+     * Routes clear phone-control requests from chat to the same allowlisted executor as voice.
+     * Ordinary conversation continues to use the normal local AI reply path.
+     */
+    private suspend fun respondToChatMessage(
+        message: String,
+        history: List<Pair<Boolean, String>>
+    ): String {
+        val normalized = message.lowercase(Locale("ru", "RU")).trim()
+        val looksLikeCommand = normalized.startsWith("открой ") ||
+            normalized.startsWith("запусти ") ||
+            normalized.startsWith("нажми ") ||
+            normalized.startsWith("введи ") ||
+            normalized.startsWith("напиши ") ||
+            normalized.startsWith("прокрути ") ||
+            normalized.startsWith("листай ") ||
+            normalized.startsWith("найди ") ||
+            normalized.startsWith("поищи ") ||
+            normalized.startsWith("загугли ") ||
+            normalized in listOf("назад", "домой", "вниз", "вверх", "открой настройки")
+
+        if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history)
+
+        val result = ZaraAi.interpretCommand(applicationContext, message, history)
+            ?: return "Я не смогла распознать эту команду. Попробуй сформулировать её иначе."
+        val action = result.optString("action", "none")
+        val value = result.optString("value", "").trim()
+        return when (action) {
+            "open_youtube" -> {
+                openApp("com.google.android.youtube", "YouTube")
+                "Открываю YouTube."
+            }
+            "open_chrome" -> {
+                openApp("com.android.chrome", "Chrome")
+                "Открываю Chrome."
+            }
+            "open_settings" -> {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+                "Открываю настройки телефона."
+            }
+            "youtube_search" -> if (value.isBlank()) "Уточни, что найти на YouTube." else {
+                startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(value))))
+                "Ищу на YouTube: $value"
+            }
+            "web_search" -> if (value.isBlank()) "Уточни поисковый запрос." else {
+                startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", value))
+                "Ищу в интернете: $value"
+            }
+            "tap_text" -> if (value.isNotBlank() && ZaraAccessibilityService.clickText(value))
+                "Нажала: $value"
+            else "Не удалось нажать «$value». Проверь, что Zara разрешён доступ и элемент виден на экране."
+            "type_text" -> if (value.isNotBlank() && ZaraAccessibilityService.typeText(value))
+                "Текст введён."
+            else "Не удалось ввести текст. Открой поле ввода и установи в нём курсор."
+            "scroll_down" -> if (ZaraAccessibilityService.scroll(false)) "Прокручиваю вниз."
+                else "Не удалось прокрутить экран. Проверь доступ Zara."
+            "scroll_up" -> if (ZaraAccessibilityService.scroll(true)) "Прокручиваю вверх."
+                else "Не удалось прокрутить экран. Проверь доступ Zara."
+            "back" -> if (ZaraAccessibilityService.globalBack()) "Возвращаюсь назад."
+                else "Не удалось вернуться назад. Проверь доступ Zara."
+            "home" -> {
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                "Возвращаюсь на главный экран."
+            }
+            else -> ZaraAi.reply(applicationContext, message, history)
         }
     }
 
