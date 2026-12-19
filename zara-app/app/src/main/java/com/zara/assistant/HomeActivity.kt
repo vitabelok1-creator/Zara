@@ -51,7 +51,8 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
+        panelActive = false
+        getSharedPreferences("zara_panel", MODE_PRIVATE).edit().putBoolean("active", false).apply()
         restoreChatHistory()
         window.statusBarColor = Color.rgb(5, 4, 7)
         window.navigationBarColor = Color.rgb(5, 4, 7)
@@ -232,11 +233,6 @@ class HomeActivity : Activity() {
                 wakeButton.text = "ФОН"
             } else requestWakeWordService()
         }
-        addDrawerItem(drawer, "▣", "Плавающее окно") {
-            root.removeView(overlay); drawerRoot = null
-            panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
-            if (panelActive) stopFloatingPanel() else requestFloatingPanel()
-        }
         addDrawerItem(drawer, "⚙", "Настройки") {
             root.removeView(overlay); drawerRoot = null
             showSettingsScreen()
@@ -311,9 +307,7 @@ class HomeActivity : Activity() {
 
     private fun showSettingsScreen() {
         val wake = getSharedPreferences("zara_wake", MODE_PRIVATE).getBoolean("active", false)
-        val overlay = Settings.canDrawOverlays(this)
         val notifications = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val accessibility = isZaraAccessibilityEnabled()
         showAppScreen("Настройки", "Управляй работой и разрешениями Zara") {
             addScreenCard("Нейросеть Qwen", "Загрузка и управление локальной моделью ИИ.", "Открыть") {
                 startActivity(Intent(this@HomeActivity, ModelSettingsActivity::class.java))
@@ -326,12 +320,7 @@ class HomeActivity : Activity() {
                     setTranscript("Фоновый режим остановлен.")
                 } else requestWakeWordService()
             }
-            addScreenCard("Специальные возможности", if (accessibility) "Разрешены · Zara может нажимать и вводить текст" else "Не включены · нужны для управления экраном", "Открыть настройки") {
-                showAccessibilityDisclosure()
-            }
-            addScreenCard("Плавающее окно", if (overlay) "Разрешено" else "Нужно разрешение на показ поверх приложений", "Настроить") {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            }
+            addScreenCard("Управление экраном", "В этой диагностической версии временно отключено. Чат, локальная нейросеть и голосовые команды сохранены.")
             addScreenCard("Уведомления", if (notifications) "Разрешены" else "Не разрешены · нужны для видимого статуса фоновой работы", "Настроить") {
                 if (Build.VERSION.SDK_INT >= 26) startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
             }
@@ -351,11 +340,8 @@ class HomeActivity : Activity() {
             }
             addScreenCard("Чат и голосовой ввод", "Можно писать сообщения или надиктовывать их. История чата сохраняется на телефоне.")
             addScreenCard("Единый контекст", "Голосовые команды и переписка используют общую историю, чтобы Zara учитывала предыдущие сообщения.")
-            addScreenCard("Управление телефоном", "Открытие приложений, поиск, нажатия, ввод текста, прокрутка и возврат назад.", "Настроить") {
-                showAccessibilityDisclosure()
-            }
+            addScreenCard("Управление экраном", "Нажатия, ввод текста и прокрутка временно отключены в диагностической версии.")
             addScreenCard("Фоновая активация", "Локальное распознавание ключевой фразы «Зара».", "Настроить") { showSettingsScreen() }
-            addScreenCard("Плавающая панель", "Показывает состояние Zara поверх других приложений.", "Включить") { requestFloatingPanel() }
         }
     }
 
