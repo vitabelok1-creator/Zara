@@ -20,6 +20,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.EditText
+import androidx.core.view.WindowCompat
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +52,7 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
         restoreChatHistory()
         window.statusBarColor = Color.rgb(5, 4, 7)
@@ -389,10 +391,7 @@ class HomeActivity : Activity() {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(12))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(25, 12, 39), Color.rgb(8, 6, 13))).apply {
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), Color.rgb(91, 54, 122))
-            }
+                intArrayOf(Color.rgb(10, 7, 15), Color.rgb(5, 4, 8)))
         }
         val header = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
@@ -408,7 +407,7 @@ class HomeActivity : Activity() {
         }
         header.addView(back, android.widget.LinearLayout.LayoutParams(dp(46), dp(46)))
         val title = TextView(this).apply {
-            text = "Чат с Zara"
+            text = "Zara"
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -422,8 +421,8 @@ class HomeActivity : Activity() {
         }
 
         val clear = TextView(this).apply {
-            text = "Очистить"
-            textSize = 12f
+            text = "⋯"
+            textSize = 24f
             setTextColor(Color.rgb(205, 174, 231))
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -445,7 +444,7 @@ class HomeActivity : Activity() {
 
         val hint = TextView(this).apply {
             text = "Проверяю состояние локальной нейросети…"
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.rgb(177, 154, 195))
             setPadding(dp(4), dp(2), 0, dp(8))
         }
@@ -556,9 +555,15 @@ class HomeActivity : Activity() {
         }
         dialog.setContentView(page)
         dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setLayout(resources.displayMetrics.widthPixels - dp(24), resources.displayMetrics.heightPixels - dp(70))
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.window?.let { chatWindow ->
+            WindowCompat.setDecorFitsSystemWindows(chatWindow, true)
+            chatWindow.setBackgroundDrawableResource(android.R.color.transparent)
+            chatWindow.statusBarColor = Color.rgb(5, 4, 8)
+            chatWindow.navigationBarColor = Color.rgb(5, 4, 8)
+            chatWindow.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.MATCH_PARENT)
+            chatWindow.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
     }
 
     private fun addChatBubble(container: android.widget.LinearLayout, fromUser: Boolean, message: String) {
