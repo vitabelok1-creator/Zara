@@ -56,15 +56,11 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
     // Set llama log handler to Android
     llama_log_set(aichat_capture_log_callback, nullptr);
 
-    // Loading all CPU backend variants
-    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
-    LOGi("Loading backends from %s", path_to_backend);
-    ggml_backend_load_all_from_path(path_to_backend);
-    env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);
-
-    // Initialize backends
+    // CPU backend is linked into the native library at build time.
+    // llama_backend_init() registers the statically linked backend.
+    (void) nativeLibDir;
     llama_backend_init();
-    LOGi("Backend initiated; Log handler set.");
+    LOGi("Static CPU backend initialized; Log handler set.");
 }
 
 extern "C"
