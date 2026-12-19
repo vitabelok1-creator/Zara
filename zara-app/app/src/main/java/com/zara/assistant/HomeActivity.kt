@@ -623,16 +623,23 @@ class HomeActivity : Activity() {
         // Without this, "Зара, открой ChatGPT..." was treated as ordinary chat and
         // the model could display its internal JSON plan instead of executing it.
         val commandText = message.trim().replace(Regex("(?iu)^зара[,:;\\s]+"), "").trim()
-        val normalized = commandText.lowercase(Locale("ru", "RU")).trim()
-        val looksLikeCommand = normalized.startsWith("открой ") ||
-            normalized.startsWith("запусти ") || normalized.startsWith("перейди ") ||
-            normalized.startsWith("нажми ") || normalized.startsWith("введи ") ||
-            normalized.startsWith("напиши ") || normalized.startsWith("прокрути ") ||
-            normalized.startsWith("листай ") || normalized.startsWith("найди ") ||
-            normalized.startsWith("найти ") || normalized.startsWith("поищи ") ||
-            normalized.startsWith("загугли ") || normalized.contains("плавающ") ||
-            normalized.contains("картинке-в-картинке") || normalized.contains("youtube") ||
-            normalized.contains("ютуб") ||
+        val normalized = commandText.lowercase(Locale("ru", "RU"))
+            .replace(Regex("[,!?;:]"), " ").replace(Regex("\\s+"), " ").trim()
+        // Recognize polite/natural requests, but don't treat every mention of YouTube
+        // or a floating window in an informational question as a phone-control command.
+        val commandLead = Regex(
+            "^(?:(?:пожалуйста|можешь|можно|давай|мне нужно|мне надо|хочу|помоги(?: мне)?)\\s+)*" +
+                "(?:открой|запусти|перейди|переключи|нажми|введи|напиши|прокрути|листай|найди|найти|поищи|загугли|включи|выключи|верни|отправь)\\b"
+        )
+        val searchIntent = normalized.startsWith("сделай поиск ") ||
+            normalized.startsWith("сделай поисковый запрос ") ||
+            normalized.startsWith("поищи ") || normalized.startsWith("найди ")
+        val floatingIntent = normalized.contains("плавающ") &&
+            Regex("\\b(сделай|открой|переведи|помести|переключи|включи)\\b").containsMatchIn(normalized)
+        val youtubeIntent = (normalized.startsWith("youtube ") || normalized.startsWith("ютуб ") || normalized.startsWith("ютюб ")) &&
+            Regex("\\b(открой|найди|найти|поищи|включи)\\b").containsMatchIn(normalized)
+        val looksLikeCommand = commandLead.containsMatchIn(normalized) || searchIntent ||
+            floatingIntent || youtubeIntent ||
             normalized in listOf("назад", "домой", "вниз", "вверх", "открой настройки")
 
         if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history)
