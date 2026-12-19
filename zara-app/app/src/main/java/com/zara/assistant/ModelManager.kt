@@ -28,9 +28,11 @@ class ModelManager(context: Context) {
 
     private val modelDirectory = File(context.filesDir, "models").apply { mkdirs() }
     val modelFile: File get() = File(modelDirectory, MODEL_FILE_NAME)
+    private val verifiedMarker: File get() = File(modelDirectory, "$MODEL_FILE_NAME.sha256")
+    // Full SHA-256 is checked once at download time, not on every screen refresh.
     val isModelDownloaded: Boolean
         get() = modelFile.isFile && modelFile.length() >= MODEL_SIZE_BYTES &&
-            sha256(modelFile).equals(MODEL_SHA256, ignoreCase = true)
+            verifiedMarker.isFile && verifiedMarker.readText().trim().equals(MODEL_SHA256, ignoreCase = true)
 
     fun availableBytes(): Long = StatFs(modelDirectory.absolutePath).availableBytes
 
@@ -86,6 +88,7 @@ class ModelManager(context: Context) {
                 if (!partial.renameTo(modelFile)) {
                     throw IllegalStateException("Не удалось сохранить загруженную модель.")
                 }
+                verifiedMarker.writeText(MODEL_SHA256)
                 modelFile
             } catch (error: Throwable) {
                 partial.delete()
@@ -95,7 +98,7 @@ class ModelManager(context: Context) {
             }
         }
 
-    fun deleteModel(): Boolean = !modelFile.exists() || modelFile.delete()
+    fun deleteModel(): Boolean { verifiedMarker.delete(); return !modelFile.exists() || modelFile.delete() }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
