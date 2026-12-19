@@ -92,7 +92,9 @@ object ZaraAi {
             перевести деньги, подтвердить заказ или изменить важные настройки в исполняемое действие.
             Для таких просьб верни {"action":"none","value":""}.
             Если не уверен или действие не входит в список, верни {"action":"none","value":""}.
-            Контекст предыдущего общения (может быть пустым):\n$recent\n            Текущая просьба пользователя: ${command.take(500)}
+            Контекст предыдущего общения (может быть пустым):
+            $recent
+            Текущая просьба пользователя: ${command.take(500)}
         """.trimIndent()
         val raw = withContext(Dispatchers.IO) {
             engine!!.sendUserPrompt(instruction, 180).toList().joinToString("")
