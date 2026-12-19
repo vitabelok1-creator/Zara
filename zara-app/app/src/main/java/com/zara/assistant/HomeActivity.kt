@@ -830,7 +830,7 @@ class HomeActivity : Activity() {
                     startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", query))
                 }
             }
-            else -> showUnsupported(spokenText)
+            else -> interpretVoiceCommand(spokenText)
         }
     }
 
