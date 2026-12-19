@@ -453,6 +453,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
         user_tokens.resize(max_batch_size);
         LOGw("%s: User prompt too long! Skipped %d tokens!", __func__, skipped_tokens);
     }
+    const int decoded_prompt_size = (int) user_tokens.size();
 
     // Decode user tokens in batches
     if (decode_tokens_in_batches(g_context, g_batch, user_tokens, current_position, true)) {
@@ -460,9 +461,9 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
         return 2;
     }
 
-    // Update position
-    current_position += user_prompt_size;
-    stop_generation_position = current_position + user_prompt_size + n_predict;
+    // Update position using the number of tokens actually decoded.
+    current_position += decoded_prompt_size;
+    stop_generation_position = current_position + n_predict;
     return 0;
 }
 
