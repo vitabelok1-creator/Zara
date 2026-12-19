@@ -198,6 +198,10 @@ class HomeActivity : Activity() {
         drawer.addView(subtitle, android.widget.LinearLayout.LayoutParams(-1, dp(34)))
 
         addDrawerItem(drawer, "⌂", "Главная") { closeDrawer(root, overlay, drawer) }
+        addDrawerItem(drawer, "✦", "Нейросеть") {
+            root.removeView(overlay); drawerRoot = null
+            startActivity(Intent(this, ModelSettingsActivity::class.java))
+        }
         addDrawerItem(drawer, "✉", "Чат с Zara") {
             root.removeView(overlay); drawerRoot = null
             showChatScreen()
@@ -300,6 +304,9 @@ class HomeActivity : Activity() {
         val notifications = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val accessibility = isZaraAccessibilityEnabled()
         showAppScreen("Настройки", "Управляй работой и разрешениями Zara") {
+            addScreenCard("Нейросеть Qwen", "Загрузка и управление локальной моделью ИИ.", "Открыть") {
+                startActivity(Intent(this@HomeActivity, ModelSettingsActivity::class.java))
+            }
             addScreenCard("Фоновое прослушивание", if (wake) "Включено · Zara ждёт ключевую фразу" else "Выключено · включи, чтобы звать Zara голосом", if (wake) "Остановить" else "Включить") {
                 if (wake) {
                     stopService(Intent(this@HomeActivity, WakeWordService::class.java))
