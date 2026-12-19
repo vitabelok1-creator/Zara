@@ -12,8 +12,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import com.arm.aichat.AiChat
-import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +28,6 @@ class ModelSettingsActivity : Activity() {
     private lateinit var loadButton: Button
     private lateinit var deleteButton: Button
     private var downloadJob: Job? = null
-    private var engine: InferenceEngine? = null
     private var modelLoaded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,11 +134,9 @@ class ModelSettingsActivity : Activity() {
         status.text = "Загружаю нейросеть в память телефона…"
         scope.launch {
             try {
-                val current = engine ?: AiChat.getInferenceEngine(applicationContext).also { engine = it }
-                current.loadModel(manager.modelFile.absolutePath)
-                current.setSystemPrompt("Ты Zara — русскоязычный помощник Android. Отвечай ясно, кратко и по-русски. Не утверждай, что выполнила действие на телефоне, если оно не было реально выполнено.")
+                ZaraAi.load(applicationContext, manager.modelFile)
                 modelLoaded = true
-                status.text = "Qwen загружена в память. Можно подключать её к чату."
+                status.text = "Qwen загружена. Открой чат Zara и начни общение."
             } catch (error: Exception) {
                 modelLoaded = false
                 status.text = "Не удалось запустить модель: ${error.message ?: error.javaClass.simpleName}"
@@ -157,7 +152,7 @@ class ModelSettingsActivity : Activity() {
             .setMessage("Файл Qwen будет удалён из памяти приложения. При необходимости его можно скачать снова.")
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Удалить") { _, _ ->
-                engine?.cleanUp()
+                ZaraAi.unload()
                 modelLoaded = false
                 val deleted = manager.deleteModel()
                 status.text = if (deleted) "Модель удалена." else "Не удалось удалить файл модели."
