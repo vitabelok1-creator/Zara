@@ -14,6 +14,7 @@
     </queries>
     <application android:allowBackup="false" android:label="Zara"
         android:icon="@drawable/ic_zara" android:theme="@style/ZaraTheme">
+        <activity android:name=".ModelSettingsActivity" android:exported="false" />
         <activity android:name=".HomeActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
