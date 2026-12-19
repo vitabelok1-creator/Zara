@@ -6,6 +6,8 @@ import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import org.json.JSONObject
@@ -17,6 +19,7 @@ object ZaraAi {
     @Volatile private var engine: InferenceEngine? = null
     @Volatile private var loaded = false
     private val lock = Any()
+    private val inferenceMutex = Mutex()
 
     suspend fun isReady(): Boolean = loaded && engine?.state?.value is InferenceEngine.State.ModelReady
 
@@ -45,27 +48,35 @@ object ZaraAi {
         loaded = true
     }
 
-    suspend fun reply(context: Context, prompt: String, history: List<Pair<Boolean, String>>): String {
-        val manager = ModelManager(context)
-        if (!isReady()) load(context, manager.modelFile)
-        val recent = history.takeLast(12).joinToString("\n") { (user, text) ->
-            (if (user) "Пользователь: " else "Zara: ") + text
+
+    suspend fun reply(context: Context, prompt: String, history: List<Pair<Boolean, String>>): String =
+        inferenceMutex.withLock {
+            val manager = ModelManager(context)
+            if (!isReady()) load(context, manager.modelFile)
+            val recent = history.takeLast(12).joinToString("\n") { (user, text) ->
+                (if (user) "Пользователь: " else "Zara: ") + text
+            }
+            val fullPrompt = if (recent.isBlank()) prompt else
+                "Продолжение диалога. История:\n$recent\n\nНовое сообщение пользователя: $prompt"
+            val tokens = withContext(Dispatchers.IO) {
+                engine!!.sendUserPrompt(fullPrompt, 512).toList()
+            }
+            tokens.joinToString("").trim().ifBlank {
+                "Не удалось сформировать ответ. Попробуй переформулировать вопрос."
+            }
         }
-        val fullPrompt = if (recent.isBlank()) prompt else
-            "Продолжение диалога. История:\n$recent\n\nНовое сообщение пользователя: $prompt"
-        val tokens = withContext(Dispatchers.IO) {
-            engine!!.sendUserPrompt(fullPrompt, 512).toList()
-        }
-        return tokens.joinToString("").trim().ifBlank { "Не удалось сформировать ответ. Попробуй переформулировать вопрос." }
-    }
 
 
     /**
      * Converts a free-form Russian request into one strictly allowlisted phone action.
      */
-    suspend fun interpretCommand(context: Context, command: String): JSONObject? {
+    suspend fun interpretCommand(context: Context, command: String, history: List<Pair<Boolean, String>> = emptyList()): JSONObject? =
+        inferenceMutex.withLock {
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
+        val recent = history.takeLast(8).joinToString("\\n") { (user, text) ->
+            (if (user) "Пользователь: " else "Zara: ") + text.take(250)
+        }
         val instruction = """
             Определи одно безопасное действие Android по просьбе пользователя.
             Верни только JSON-объект без Markdown и пояснений, строго с полями "action" и "value".
@@ -81,7 +92,7 @@ object ZaraAi {
             перевести деньги, подтвердить заказ или изменить важные настройки в исполняемое действие.
             Для таких просьб верни {"action":"none","value":""}.
             Если не уверен или действие не входит в список, верни {"action":"none","value":""}.
-            Просьба пользователя: ${command.take(500)}
+            Контекст предыдущего общения (может быть пустым):\n$recent\n            Текущая просьба пользователя: ${command.take(500)}
         """.trimIndent()
         val raw = withContext(Dispatchers.IO) {
             engine!!.sendUserPrompt(instruction, 180).toList().joinToString("")
@@ -99,6 +110,7 @@ object ZaraAi {
                 else JSONObject().put("action", action).put("value", value)
             }
         } catch (_: Exception) { null }
+        }
     }
 
     fun unload() {
