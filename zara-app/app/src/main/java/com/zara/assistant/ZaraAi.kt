@@ -6,6 +6,7 @@ import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -60,8 +61,12 @@ object ZaraAi {
     }
 
 
-    suspend fun reply(context: Context, prompt: String, history: List<Pair<Boolean, String>>): String =
-        inferenceMutex.withLock {
+    suspend fun reply(
+        context: Context,
+        prompt: String,
+        history: List<Pair<Boolean, String>>,
+        onToken: ((String) -> Unit)? = null
+    ): String = inferenceMutex.withLock {
             val manager = ModelManager(context)
             if (!isReady()) load(context, manager.modelFile)
             // llama.cpp retains prior turns internally; reset it before injecting our bounded app history.
@@ -71,10 +76,17 @@ object ZaraAi {
             }
             val fullPrompt = if (recent.isBlank()) prompt else
                 "Продолжение диалога. История:\n$recent\n\nНовое сообщение пользователя: $prompt"
-            val tokens = withContext(Dispatchers.IO) {
-                engine!!.sendUserPrompt("$fullPrompt\n/no_think", 256).toList()
+            val output = StringBuilder()
+            withContext(Dispatchers.IO) {
+                engine!!.sendUserPrompt("$fullPrompt\n/no_think", 256).collect { token ->
+                    output.append(token)
+                    val visible = stripThinking(output.toString())
+                    if (visible.isNotBlank()) {
+                        withContext(Dispatchers.Main) { onToken?.invoke(visible) }
+                    }
+                }
             }
-            stripThinking(tokens.joinToString("")).ifBlank {
+            stripThinking(output.toString()).ifBlank {
                 "Не удалось сформировать ответ. Попробуй переформулировать вопрос."
             }
         }
