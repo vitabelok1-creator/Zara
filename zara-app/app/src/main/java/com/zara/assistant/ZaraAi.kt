@@ -71,53 +71,80 @@ object ZaraAi {
         }
 
 
+    data class CommandStep(val action: String, val value: String)
+
     /**
-     * Converts a free-form Russian request into one strictly allowlisted phone action.
+     * Converts a multi-step Russian request into a short, strictly allowlisted action plan.
      */
-    suspend fun interpretCommand(context: Context, command: String, history: List<Pair<Boolean, String>> = emptyList()): JSONObject? =
-        inferenceMutex.withLock {
+    suspend fun planCommand(
+        context: Context,
+        command: String,
+        history: List<Pair<Boolean, String>> = emptyList()
+    ): List<CommandStep>? = inferenceMutex.withLock {
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
-        val recent = history.takeLast(8).joinToString("\n") { (user, text) ->
+        val recent = history.takeLast(6).joinToString("\\n") { (user, text) ->
             (if (user) "Пользователь: " else "Zara: ") + text.take(250)
         }
         val instruction = """
-            Определи одно безопасное действие Android по просьбе пользователя.
-            Верни только JSON-объект без Markdown и пояснений, строго с полями "action" и "value".
-            Допустимые action:
-            "open_youtube", "open_chrome", "open_settings", "open_app", "youtube_search", "web_search",
-            "tap_text", "type_text", "scroll_down", "scroll_up", "back", "home", "none".
-            Для open_app в value помести точное название приложения, которое нужно запустить.
-            Используй open_app для просьб открыть или запустить любое установленное приложение, кроме YouTube и Chrome.
-            Для youtube_search и web_search в value помести поисковый запрос.
-            Для tap_text в value помести видимую надпись элемента.
-            Для type_text в value помести текст для активного поля ввода.
-            Для остальных действий value должен быть пустой строкой.
-            Не выбирай tap_text или type_text, если просьба неоднозначна.
-            Никогда не преобразуй просьбы отправить сообщение, удалить данные, оплатить, купить,
-            перевести деньги, подтвердить заказ или изменить важные настройки в исполняемое действие.
-            Для таких просьб верни {"action":"none","value":""}.
-            Если не уверен или действие не входит в список, верни {"action":"none","value":""}.
-            Контекст предыдущего общения (может быть пустым):
+            Ты планировщик действий Android-помощника Zara. Разбей просьбу пользователя на последовательные действия.
+            Верни только JSON: {"steps":[{"action":"...","value":"..."}]}.
+            Каждый шаг выполняется отдельно, в указанном порядке. Не объединяй несколько действий в один шаг.
+            Разрешённые action:
+            "open_youtube", "open_chrome", "open_app", "open_settings",
+            "youtube_search", "web_search", "tap_text", "type_text", "press_enter",
+            "wait_for_text", "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home".
+            Пример для просьбы "открой YouTube, найди видео по Майнкрафту, открой первое видео и сделай плавающее окно":
+            {"steps":[
+              {"action":"open_youtube","value":""},
+              {"action":"youtube_search","value":"Майнкрафт"},
+              {"action":"wait_for_text","value":"Майнкрафт"},
+              {"action":"open_first_video","value":""},
+              {"action":"home_for_pip","value":""}
+            ]}
+            Для youtube_search укажи только поисковую фразу, без слов "найди видео".
+            Для open_app укажи название приложения.
+            Для tap_text укажи точную видимую надпись.
+            Для type_text укажи только текст для ввода.
+            wait_for_text используй только если нужно дождаться элемента или результата на экране.
+            home_for_pip используй только если пользователь просит плавающее окно/картинку-в-картинке; это лишь попытка вызвать системный PiP через кнопку Домой.
+            Не добавляй open_first_video, если пользователь просил только поиск, без открытия видео.
+            Не обещай, что PiP обязательно сработает: это зависит от приложения, настроек и Android.
+            Не выполняй отправку сообщений, удаление, покупки, платежи, переводы денег или подтверждение заказов.
+            Не придумывай шаги и не добавляй лишние действия. Максимум 7 шагов.
+            Контекст:
             $recent
-            Текущая просьба пользователя: ${command.take(500)}
+            Запрос пользователя: ${command.take(500)}
         """.trimIndent()
         val raw = withContext(Dispatchers.IO) {
-            engine!!.sendUserPrompt("$instruction\n/no_think", 96).toList().joinToString("")
+            engine!!.sendUserPrompt("$instruction\\n/no_think", 192).toList().joinToString("")
         }.trim()
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) null else try {
-            JSONObject(raw.substring(start, end + 1)).let { result ->
-                val action = result.optString("action", "none")
-                val value = result.optString("value", "").take(300)
-                if (action !in setOf("open_youtube", "open_chrome", "open_settings", "open_app",
-                        "youtube_search", "web_search", "tap_text", "type_text",
-                        "scroll_down", "scroll_up", "back", "home", "none")) null
-                else JSONObject().put("action", action).put("value", value)
+        if (start < 0 || end <= start) return@withLock null
+        try {
+            val steps = JSONObject(raw.substring(start, end + 1)).optJSONArray("steps") ?: return@withLock null
+            val allowed = setOf(
+                "open_youtube", "open_chrome", "open_app", "open_settings", "youtube_search",
+                "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
+                "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home"
+            )
+            val parsed = mutableListOf<CommandStep>()
+            for (index in 0 until minOf(steps.length(), 7)) {
+                val item = steps.optJSONObject(index) ?: continue
+                val action = item.optString("action", "none")
+                val value = item.optString("value", "").trim().take(300)
+                if (action !in allowed) return@withLock null
+                if (action in setOf("open_app", "youtube_search", "web_search", "tap_text", "type_text", "wait_for_text") && value.isBlank()) {
+                    return@withLock null
+                }
+                parsed.add(CommandStep(action, value))
             }
-        } catch (_: Exception) { null }
+            parsed.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
         }
+    }
 
     /** Remove Qwen3 private reasoning blocks before showing output in the chat. */
     private fun stripThinking(raw: String): String {
