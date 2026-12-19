@@ -327,7 +327,7 @@ class HomeActivity : Activity() {
                 } else requestWakeWordService()
             }
             addScreenCard("Специальные возможности", if (accessibility) "Разрешены · Zara может нажимать и вводить текст" else "Не включены · нужны для управления экраном", "Открыть настройки") {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                showAccessibilityDisclosure()
             }
             addScreenCard("Плавающее окно", if (overlay) "Разрешено" else "Нужно разрешение на показ поверх приложений", "Настроить") {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -352,7 +352,7 @@ class HomeActivity : Activity() {
             addScreenCard("Чат и голосовой ввод", "Можно писать сообщения или надиктовывать их. История чата сохраняется на телефоне.")
             addScreenCard("Единый контекст", "Голосовые команды и переписка используют общую историю, чтобы Zara учитывала предыдущие сообщения.")
             addScreenCard("Управление телефоном", "Открытие приложений, поиск, нажатия, ввод текста, прокрутка и возврат назад.", "Настроить") {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                showAccessibilityDisclosure()
             }
             addScreenCard("Фоновая активация", "Локальное распознавание ключевой фразы «Зара».", "Настроить") { showSettingsScreen() }
             addScreenCard("Плавающая панель", "Показывает состояние Zara поверх других приложений.", "Включить") { requestFloatingPanel() }
@@ -681,6 +681,25 @@ class HomeActivity : Activity() {
         val params = android.widget.LinearLayout.LayoutParams(-1, -2)
         params.bottomMargin = dp(10)
         addView(card, params)
+    }
+
+    private fun showAccessibilityDisclosure() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Доступ к специальным возможностям")
+            .setMessage(
+                "Чтобы выполнять твои команды, Zara использует службу специальных возможностей. " +
+                "Она может находить элементы на текущем экране, нажимать на них, вводить продиктованный тобой текст, " +
+                "прокручивать экран и выполнять возврат назад.\n\n" +
+                "Служба работает только после того, как ты сам включишь её в системных настройках. " +
+                "Действия запускаются по твоим командам. Не используй Zara для ввода паролей, платёжных данных " +
+                "или управления банковскими операциями.\n\n" +
+                "Разрешение можно в любой момент отключить в настройках специальных возможностей Android."
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Перейти в настройки") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .show()
     }
 
     private fun isZaraAccessibilityEnabled(): Boolean {
