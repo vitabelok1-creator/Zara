@@ -14,6 +14,8 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += "-DCMAKE_BUILD_TYPE=Release"
+                arguments += "-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG -g0"
+                arguments += "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -g0"
                 arguments += "-DBUILD_SHARED_LIBS=ON"
                 arguments += "-DLLAMA_BUILD_APP=OFF"
                 arguments += "-DLLAMA_BUILD_COMMON=ON"
