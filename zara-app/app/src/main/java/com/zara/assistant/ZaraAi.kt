@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
 import java.io.File
+import org.json.JSONObject
 
 /**
  * One shared local Qwen instance for the chat and model settings screen.
@@ -56,6 +57,48 @@ object ZaraAi {
             engine!!.sendUserPrompt(fullPrompt, 512).toList()
         }
         return tokens.joinToString("").trim().ifBlank { "Не удалось сформировать ответ. Попробуй переформулировать вопрос." }
+    }
+
+
+    /**
+     * Converts a free-form Russian request into one strictly allowlisted phone action.
+     */
+    suspend fun interpretCommand(context: Context, command: String): JSONObject? {
+        val manager = ModelManager(context)
+        if (!isReady()) load(context, manager.modelFile)
+        val instruction = """
+            Определи одно безопасное действие Android по просьбе пользователя.
+            Верни только JSON-объект без Markdown и пояснений, строго с полями "action" и "value".
+            Допустимые action:
+            "open_youtube", "open_chrome", "open_settings", "youtube_search", "web_search",
+            "tap_text", "type_text", "scroll_down", "scroll_up", "back", "home", "none".
+            Для youtube_search и web_search в value помести поисковый запрос.
+            Для tap_text в value помести видимую надпись элемента.
+            Для type_text в value помести текст для активного поля ввода.
+            Для остальных действий value должен быть пустой строкой.
+            Не выбирай tap_text или type_text, если просьба неоднозначна.
+            Никогда не преобразуй просьбы отправить сообщение, удалить данные, оплатить, купить,
+            перевести деньги, подтвердить заказ или изменить важные настройки в исполняемое действие.
+            Для таких просьб верни {"action":"none","value":""}.
+            Если не уверен или действие не входит в список, верни {"action":"none","value":""}.
+            Просьба пользователя: ${command.take(500)}
+        """.trimIndent()
+        val raw = withContext(Dispatchers.IO) {
+            engine!!.sendUserPrompt(instruction, 180).toList().joinToString("")
+        }.trim()
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return try {
+            JSONObject(raw.substring(start, end + 1)).let { result ->
+                val action = result.optString("action", "none")
+                val value = result.optString("value", "").take(300)
+                if (action !in setOf("open_youtube", "open_chrome", "open_settings",
+                        "youtube_search", "web_search", "tap_text", "type_text",
+                        "scroll_down", "scroll_up", "back", "home", "none")) null
+                else JSONObject().put("action", action).put("value", value)
+            }
+        } catch (_: Exception) { null }
     }
 
     fun unload() {
