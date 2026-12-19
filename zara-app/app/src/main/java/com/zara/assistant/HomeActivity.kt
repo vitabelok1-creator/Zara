@@ -606,19 +606,24 @@ class HomeActivity : Activity() {
         history: List<Pair<Boolean, String>>,
         onProgress: ((String) -> Unit)? = null
     ): String {
-        val normalized = message.lowercase(Locale("ru", "RU")).trim()
+        // Remove the assistant wake-name prefix before classifying a chat command.
+        // Without this, "Зара, открой ChatGPT..." was treated as ordinary chat and
+        // the model could display its internal JSON plan instead of executing it.
+        val commandText = message.trim().replace(Regex("(?iu)^зара[,:;\\s]+"), "").trim()
+        val normalized = commandText.lowercase(Locale("ru", "RU")).trim()
         val looksLikeCommand = normalized.startsWith("открой ") ||
-            normalized.startsWith("запусти ") || normalized.startsWith("нажми ") ||
-            normalized.startsWith("введи ") || normalized.startsWith("напиши ") ||
-            normalized.startsWith("прокрути ") || normalized.startsWith("листай ") ||
-            normalized.startsWith("найди ") || normalized.startsWith("найти ") ||
-            normalized.startsWith("поищи ") || normalized.startsWith("загугли ") ||
-            normalized.contains("плавающ") || normalized.contains("картинке-в-картинке") ||
-            normalized.contains("youtube") || normalized.contains("ютуб") ||
+            normalized.startsWith("запусти ") || normalized.startsWith("перейди ") ||
+            normalized.startsWith("нажми ") || normalized.startsWith("введи ") ||
+            normalized.startsWith("напиши ") || normalized.startsWith("прокрути ") ||
+            normalized.startsWith("листай ") || normalized.startsWith("найди ") ||
+            normalized.startsWith("найти ") || normalized.startsWith("поищи ") ||
+            normalized.startsWith("загугли ") || normalized.contains("плавающ") ||
+            normalized.contains("картинке-в-картинке") || normalized.contains("youtube") ||
+            normalized.contains("ютуб") ||
             normalized in listOf("назад", "домой", "вниз", "вверх", "открой настройки")
 
         if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history)
-        val steps = ZaraAi.planCommand(applicationContext, message, history)
+        val steps = ZaraAi.planCommand(applicationContext, commandText, history)
             ?: return "Не получилось составить безопасный план действий. Попробуй уточнить запрос."
         return executeCommandPlan(steps, onProgress)
     }
