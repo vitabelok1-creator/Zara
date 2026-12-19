@@ -83,7 +83,7 @@ object ZaraAi {
     ): List<CommandStep>? = inferenceMutex.withLock {
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
-        val recent = history.takeLast(6).joinToString("\\n") { (user, text) ->
+        val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
             (if (user) "Пользователь: " else "Zara: ") + text.take(250)
         }
         val instruction = """
