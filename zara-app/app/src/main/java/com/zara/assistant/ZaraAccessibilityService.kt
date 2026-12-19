@@ -15,6 +15,10 @@ class ZaraAccessibilityService : AccessibilityService() {
         fun typeText(text: String): Boolean = current?.setFocusedText(text) ?: false
         fun scroll(up: Boolean): Boolean = current?.scrollScreen(up) ?: false
         fun globalBack(): Boolean = current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) ?: false
+        fun goHome(): Boolean = current?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) ?: false
+        fun hasVisibleText(text: String): Boolean = current?.containsVisibleText(text) ?: false
+        fun clickFirstVideoResult(): Boolean = current?.clickFirstVideo() ?: false
+        fun pressEnter(): Boolean = current?.pressImeEnter() ?: false
     }
 
     override fun onServiceConnected() {
@@ -41,6 +45,44 @@ class ZaraAccessibilityService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private fun containsVisibleText(query: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val nodes = try { root.findAccessibilityNodeInfosByText(query) }
+            catch (_: Exception) { emptyList<AccessibilityNodeInfo>() }
+        return nodes.any { it.isVisibleToUser }
+    }
+
+    private fun clickFirstVideo(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val excluded = setOf("home", "shorts", "subscriptions", "library", "search", "главная", "shorts", "подписки", "вы", "назад")
+        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        fun collect(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 12 || candidates.size > 80) return
+            val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
+            val normalized = label.lowercase()
+            val bounds = android.graphics.Rect()
+            node.getBoundsInScreen(bounds)
+            if (node.isVisibleToUser && node.isClickable && node.isEnabled &&
+                label.length >= 12 && normalized !in excluded && bounds.top > 120) {
+                candidates.add(node)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, depth + 1) }
+        }
+        collect(root, 0)
+        val first = candidates.minByOrNull { node ->
+            val bounds = android.graphics.Rect()
+            node.getBoundsInScreen(bounds)
+            bounds.top
+        } ?: return false
+        return first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun pressImeEnter(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
     }
 
     private fun setFocusedText(text: String): Boolean {
