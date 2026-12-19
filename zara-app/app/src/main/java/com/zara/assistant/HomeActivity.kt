@@ -642,7 +642,7 @@ class HomeActivity : Activity() {
             floatingIntent || youtubeIntent ||
             normalized in listOf("назад", "домой", "вниз", "вверх", "открой настройки")
 
-        if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history)
+        if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history) { partial -> onProgress?.invoke(partial) }
         val steps = ZaraAi.planCommand(applicationContext, commandText, history)
             ?: return "Не получилось составить безопасный план действий. Попробуй уточнить запрос."
         return executeCommandPlan(steps, onProgress)
