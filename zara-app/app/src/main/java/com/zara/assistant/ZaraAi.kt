@@ -74,7 +74,7 @@ object ZaraAi {
         inferenceMutex.withLock {
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
-        val recent = history.takeLast(8).joinToString("\\n") { (user, text) ->
+        val recent = history.takeLast(8).joinToString("\n") { (user, text) ->
             (if (user) "Пользователь: " else "Zara: ") + text.take(250)
         }
         val instruction = """
@@ -99,8 +99,7 @@ object ZaraAi {
         }.trim()
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        return try {
+        if (start < 0 || end <= start) null else try {
             JSONObject(raw.substring(start, end + 1)).let { result ->
                 val action = result.optString("action", "none")
                 val value = result.optString("value", "").take(300)
@@ -111,7 +110,6 @@ object ZaraAi {
             }
         } catch (_: Exception) { null }
         }
-    }
 
     fun unload() {
         engine?.let {
