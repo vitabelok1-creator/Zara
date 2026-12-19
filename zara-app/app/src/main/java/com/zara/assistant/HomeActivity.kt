@@ -630,7 +630,7 @@ class HomeActivity : Activity() {
                 "open_youtube" -> "Открываю YouTube"
                 "open_chrome" -> "Открываю Chrome"
                 "open_app" -> "Открываю ${step.value}"
-                "youtube_search" -> "Ищу на YouTube: ${step.value}"
+                "youtube_search", "youtube_latest_search" -> "Ищу на YouTube: ${step.value}"
                 "web_search" -> "Ищу в интернете: ${step.value}"
                 "wait_for_text" -> "Жду появления: ${step.value}"
                 "open_first_video" -> "Открываю первое видео"
@@ -657,7 +657,15 @@ class HomeActivity : Activity() {
                     "youtube_search" -> {
                         startActivity(Intent(Intent.ACTION_VIEW,
                             Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(step.value))))
-                        delay(2800)
+                        delay(1200)
+                        true
+                    }
+                    "youtube_latest_search" -> {
+                        val url = "https://www.youtube.com/results?search_query=" +
+                            Uri.encode(step.value) + "&sp=CAI%3D"
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        // Wait briefly for YouTube to render the sorted results before tapping.
+                        waitForVisibleText(step.value, 4500)
                         true
                     }
                     "web_search" -> {
@@ -688,8 +696,9 @@ class HomeActivity : Activity() {
             }
             completed.add("✓ $label")
             when (step.action) {
-                "open_youtube", "open_chrome", "open_app" -> delay(1400)
-                "open_first_video" -> delay(1800)
+                "open_youtube", "open_chrome", "open_app" -> delay(700)
+                "youtube_latest_search" -> delay(250)
+                "open_first_video" -> delay(900)
                 "home_for_pip" -> delay(900)
                 "tap_text", "type_text", "press_enter" -> delay(500)
                 else -> delay(350)
