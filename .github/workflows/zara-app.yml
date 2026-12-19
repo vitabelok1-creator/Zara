@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - zara/connection-check
+      - zara/1.3.4
     paths:
       - "zara-app/**"
       - ".github/workflows/zara-app.yml"
