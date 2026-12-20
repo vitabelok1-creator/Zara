@@ -14,15 +14,15 @@ import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 /**
- * Downloads and verifies the optional local Qwen model.
+ * Downloads and verifies the optional local Qwen3.5 model.
  * The model is kept in app-private storage and is never bundled into the APK.
  */
 class ModelManager(context: Context) {
     companion object {
-        const val MODEL_FILE_NAME = "Qwen3-1.7B-Q4_K_M.gguf"
-        const val MODEL_SIZE_BYTES = 1_280_000_000L
-        const val MODEL_SHA256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
-        const val MODEL_URL = "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
+        const val MODEL_FILE_NAME = "Qwen3.5-2B-Q4_K_M.gguf"
+        const val MODEL_SIZE_BYTES = 1_290_270_816L
+        const val MODEL_SHA256 = "84145cf143d4f815b440ca5b5c8751a53d65d5c0d1c92903010bd9ee7012f5b3"
+        const val MODEL_URL = "https://huggingface.co/PatrykT/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf"
         private const val MIN_FREE_BYTES = 1_600_000_000L
     }
 
@@ -31,7 +31,7 @@ class ModelManager(context: Context) {
     private val verifiedMarker: File get() = File(modelDirectory, "$MODEL_FILE_NAME.sha256")
     // Full SHA-256 is checked once at download time, not on every screen refresh.
     val isModelDownloaded: Boolean
-        get() = modelFile.isFile && modelFile.length() >= MODEL_SIZE_BYTES &&
+        get() = modelFile.isFile && modelFile.length() == MODEL_SIZE_BYTES &&
             verifiedMarker.isFile && verifiedMarker.readText().trim().equals(MODEL_SHA256, ignoreCase = true)
 
     fun availableBytes(): Long = StatFs(modelDirectory.absolutePath).availableBytes
@@ -50,12 +50,15 @@ class ModelManager(context: Context) {
                     connectTimeout = 20_000
                     readTimeout = 60_000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "Zara-Android/1.1")
+                    setRequestProperty("User-Agent", "Zara-Android/1.4.0")
                 }
                 connection.connect()
                 val code = connection.responseCode
                 if (code !in 200..299) throw IllegalStateException("Сервер модели ответил: HTTP $code")
                 val total = connection.contentLengthLong.takeIf { it > 0 } ?: MODEL_SIZE_BYTES
+                if (total != MODEL_SIZE_BYTES) {
+                    throw IllegalStateException("Размер файла модели не совпадает с ожидаемым: $total байт.")
+                }
                 if (total > availableBytes()) {
                     throw IllegalStateException("Недостаточно места для загрузки модели.")
                 }
@@ -75,7 +78,7 @@ class ModelManager(context: Context) {
                         output.fd.sync()
                     }
                 }
-                if (downloaded < MODEL_SIZE_BYTES) {
+                if (downloaded != MODEL_SIZE_BYTES) {
                     throw IllegalStateException("Загружен неполный файл модели: $downloaded байт.")
                 }
                 val actualHash = sha256(partial)
