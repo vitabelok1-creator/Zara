@@ -672,7 +672,7 @@ class HomeActivity : Activity() {
             }
             setStatus("ШАГ ${index + 1} ИЗ ${steps.size}")
             setTranscript("$label…")
-            onProgress?.invoke("Шаг \${index + 1} из \${steps.size}: $label…")
+            onProgress?.invoke("Шаг ${index + 1} из ${steps.size}: $label…")
             // Hard safety gate: Zara may prepare a Telegram draft, but must never send it.
             val activePackage = ZaraAccessibilityService.activePackageName().lowercase(Locale.ROOT)
             val isTelegram = activePackage == "org.telegram.messenger" ||
