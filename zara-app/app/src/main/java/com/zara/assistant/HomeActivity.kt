@@ -852,16 +852,15 @@ class HomeActivity : Activity() {
                     "youtube_search" -> {
                         startActivity(Intent(Intent.ACTION_VIEW,
                             Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(step.value))))
-                        delay(1200)
-                        true
+                        // Do not report success or continue to a tap until the requested results are visible.
+                        waitForVisibleText(step.value, 6500)
                     }
                     "youtube_latest_search" -> {
                         val url = "https://www.youtube.com/results?search_query=" +
                             Uri.encode(step.value) + "&sp=CAI%3D"
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        // Wait briefly for YouTube to render the sorted results before tapping.
-                        waitForVisibleText(step.value, 4500)
-                        true
+                        // A failed/slow search must stop the chain instead of falsely reporting success.
+                        waitForVisibleText(step.value, 6500)
                     }
                     "web_search" -> {
                         startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", step.value))
