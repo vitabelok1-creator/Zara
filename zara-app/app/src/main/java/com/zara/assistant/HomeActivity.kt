@@ -1422,10 +1422,15 @@ class HomeActivity : Activity() {
         try {
             setStatus("ВЫПОЛНЯЮ"); setTranscript("$label...")
             action()
+            ZaraSpeech.speak(applicationContext, "$label. Готово.")
         } catch (_: ActivityNotFoundException) {
-            setStatus("ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"); setTranscript("Не удалось открыть нужное приложение на этом телефоне.")
+            val message = "Не удалось открыть нужное приложение на этом телефоне."
+            setStatus("ПРИЛОЖЕНИЕ НЕ НАЙДЕНО"); setTranscript(message)
+            ZaraSpeech.speak(applicationContext, message)
         } catch (_: Exception) {
-            setStatus("НЕ УДАЛОСЬ ВЫПОЛНИТЬ"); setTranscript("Действие не выполнено. Попробуй ещё раз.")
+            val message = "Действие не выполнено. Попробуй ещё раз."
+            setStatus("НЕ УДАЛОСЬ ВЫПОЛНИТЬ"); setTranscript(message)
+            ZaraSpeech.speak(applicationContext, message)
         }
     }
 
