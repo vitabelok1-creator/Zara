@@ -102,9 +102,9 @@ object ZaraAi {
         command: String,
         history: List<Pair<Boolean, String>> = emptyList()
     ): List<CommandStep>? = inferenceMutex.withLock {
-        // Common YouTube tasks are parsed locally: no Qwen generation is needed.
+        // Deterministic local rules are always tried before loading or calling Qwen.
+        quickSystemCommand(command)?.let { return@withLock it }
         quickYouTubePlan(command)?.let { return@withLock it }
-        // Direct app launches are deterministic and should not spend time asking the LLM to plan them.
         quickDirectCommand(command)?.let { return@withLock it }
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
@@ -168,7 +168,9 @@ object ZaraAi {
             val allowed = setOf(
                 "open_youtube", "open_chrome", "open_app", "open_settings", "youtube_search",
                 "youtube_latest_search", "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
-                "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home"
+                "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home",
+                "set_timer", "set_alarm", "volume_up", "volume_down", "brightness_panel",
+                "torch_on", "torch_off", "wifi_panel", "bluetooth_panel", "dial_number", "draft_message"
             )
             val parsed = mutableListOf<CommandStep>()
             for (index in 0 until minOf(steps.length(), 7)) {
@@ -184,6 +186,68 @@ object ZaraAi {
             parsed.takeIf { it.isNotEmpty() }
         } catch (_: Exception) {
             null
+        }
+    }
+
+
+    /**
+     * Small deterministic command layer. It deliberately handles only explicit,
+     * low-risk requests; ambiguous or unsupported requests continue to Qwen.
+     */
+    private fun quickSystemCommand(command: String): List<CommandStep>? {
+        val normalized = command.lowercase(Locale("ru", "RU"))
+            .replace(Regex("[,!?;:]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .removePrefix("пожалуйста ")
+            .removePrefix("зара ")
+            .trim()
+
+        val timer = Regex("^(?:поставь|установи|запусти) таймер(?: на)? (\\d+) (секунд(?:у|ы)?|с|минут(?:у|ы)?|мин)$")
+            .find(normalized)
+        if (timer != null) {
+            val amount = timer.groupValues[1].toIntOrNull()?.takeIf { it in 1..86400 } ?: return null
+            val unit = timer.groupValues[2]
+            val seconds = if (unit.startsWith("мин")) amount * 60 else amount
+            return listOf(CommandStep("set_timer", seconds.toString()))
+        }
+
+        val alarm = Regex("^(?:поставь|установи) будильник на (\\d{1,2})(?::| )([0-5]\\d)$")
+            .find(normalized)
+        if (alarm != null) {
+            val hour = alarm.groupValues[1].toIntOrNull() ?: return null
+            val minute = alarm.groupValues[2].toIntOrNull() ?: return null
+            if (hour !in 0..23) return null
+            return listOf(CommandStep("set_alarm", "$hour:$minute"))
+        }
+
+        return when {
+            normalized in setOf("громче", "увеличь громкость", "прибавь громкость", "сделай громче", "прибавь звук") ->
+                listOf(CommandStep("volume_up", ""))
+            normalized in setOf("тише", "уменьши громкость", "убавь громкость", "сделай тише", "убавь звук") ->
+                listOf(CommandStep("volume_down", ""))
+            normalized in setOf("ярче", "увеличь яркость", "настрой яркость", "изменить яркость") ->
+                listOf(CommandStep("brightness_panel", ""))
+            normalized in setOf("включи фонарик", "включи вспышку", "фонарик включи") ->
+                listOf(CommandStep("torch_on", ""))
+            normalized in setOf("выключи фонарик", "выключи вспышку", "фонарик выключи") ->
+                listOf(CommandStep("torch_off", ""))
+            normalized in setOf("открой wifi", "открой wi fi", "настройки wifi", "открой настройки wifi", "включи wifi", "открой вай фай", "настройки вай фай") ->
+                listOf(CommandStep("wifi_panel", ""))
+            normalized in setOf("открой bluetooth", "настройки bluetooth", "открой настройки bluetooth", "включи bluetooth") ->
+                listOf(CommandStep("bluetooth_panel", ""))
+            else -> {
+                val number = Regex("^(?:позвони|набери номер|позвонить на) ([+0-9() -]{5,24})$")
+                    .find(normalized)?.groupValues?.getOrNull(1)
+                    ?.replace(Regex("[^+0-9]"), "")
+                if (!number.isNullOrBlank() && number.count { it.isDigit() } >= 5) {
+                    listOf(CommandStep("dial_number", number))
+                } else {
+                    val draft = Regex("^(?:подготовь сообщение|создай черновик сообщения|напиши сообщение) (.+)$")
+                        .find(command.trim())?.groupValues?.getOrNull(1)?.trim()
+                    if (!draft.isNullOrBlank()) listOf(CommandStep("draft_message", draft.take(500))) else null
+                }
+            }
         }
     }
 
