@@ -20,6 +20,7 @@ class ZaraAccessibilityService : AccessibilityService() {
         fun clickFirstVideoResult(): Boolean = current?.clickFirstVideo() ?: false
         fun pressEnter(): Boolean = current?.pressImeEnter() ?: false
         fun screenSummary(): String = current?.readVisibleScreen().orEmpty()
+        fun activePackageName(): String = current?.readActivePackageName().orEmpty()
     }
 
     override fun onServiceConnected() {
@@ -35,6 +36,8 @@ class ZaraAccessibilityService : AccessibilityService() {
      * Returns a small, privacy-conscious description of the current screen for local AI planning.
      * Editable fields and password nodes are excluded so typed secrets are never copied into the prompt.
      */
+    private fun readActivePackageName(): String = rootInActiveWindow?.packageName?.toString().orEmpty()
+
     private fun readVisibleScreen(): String {
         val root = rootInActiveWindow ?: return ""
         val app = root.packageName?.toString()?.take(100).orEmpty()
