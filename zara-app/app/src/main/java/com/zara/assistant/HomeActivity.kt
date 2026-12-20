@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.media.AudioManager
+import android.view.KeyEvent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Bundle
@@ -740,6 +741,11 @@ class HomeActivity : Activity() {
                 "set_alarm" -> "Открываю установку будильника"
                 "volume_up" -> "Увеличиваю громкость"
                 "volume_down" -> "Уменьшаю громкость"
+                "media_play" -> "Продолжаю музыку"
+                "media_pause" -> "Ставлю музыку на паузу"
+                "media_toggle" -> "Переключаю воспроизведение"
+                "media_next" -> "Следующий трек"
+                "media_previous" -> "Предыдущий трек"
                 "brightness_panel" -> "Открываю настройки яркости"
                 "torch_on" -> "Включаю фонарик"
                 "torch_off" -> "Выключаю фонарик"
@@ -792,7 +798,7 @@ class HomeActivity : Activity() {
                         val parts = step.value.split(":")
                         val hour = parts.getOrNull(0)?.toIntOrNull() ?: throw IllegalArgumentException("Некорректный час будильника")
                         val minute = parts.getOrNull(1)?.toIntOrNull() ?: throw IllegalArgumentException("Некорректная минута будильника")
-                        if (hour !in 0..23 || minute !in 0..59) return false
+                        if (hour !in 0..23 || minute !in 0..59) throw IllegalArgumentException("Некорректное время будильника")
                         startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
                             .putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
                             .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
@@ -809,6 +815,11 @@ class HomeActivity : Activity() {
                             .adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
                         true
                     }
+                    "media_play" -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+                    "media_pause" -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                    "media_toggle" -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                    "media_next" -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+                    "media_previous" -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                     "brightness_panel" -> {
                         val panel = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_BRIGHTNESS else Settings.ACTION_DISPLAY_SETTINGS
                         startActivity(Intent(panel))
@@ -891,6 +902,19 @@ class HomeActivity : Activity() {
         setStatus("ЦЕПОЧКА ЗАВЕРШЕНА")
         setTranscript(result)
         return result
+    }
+
+    private fun dispatchMediaKey(keyCode: Int): Boolean {
+        return try {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            val downTime = android.os.SystemClock.uptimeMillis()
+            audio.dispatchMediaKeyEvent(KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0))
+            val upTime = android.os.SystemClock.uptimeMillis()
+            audio.dispatchMediaKeyEvent(KeyEvent(downTime, upTime, KeyEvent.ACTION_UP, keyCode, 0))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun setTorch(enabled: Boolean): Boolean {
