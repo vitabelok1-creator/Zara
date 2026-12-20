@@ -239,9 +239,30 @@ object ZaraAi {
                 steps.take(enterIndex).none { it.action == "type_text" || it.action == "youtube_search" ||
                     it.action == "youtube_latest_search" || it.action == "web_search" })) return null
 
-        // A send-like tap is never an allowed automation, even if the model proposes it.
+        // PiP must follow an actual video-opening step, not merely opening YouTube.
+        val pipIndex = steps.indexOfFirst { it.action == "home_for_pip" }
+        if (pipIndex >= 0 && steps.take(pipIndex).none { it.action == "open_first_video" }) return null
+
+        // A video-opening step needs either an explicit video request or a preceding search.
+        val videoIndex = steps.indexOfFirst { it.action == "open_first_video" }
+        if (videoIndex >= 0 && !explicitlyRequestsVideoOpen &&
+            steps.take(videoIndex).none { it.action == "youtube_search" || it.action == "youtube_latest_search" }) return null
+
+        // Validate values before the executor receives them.
+        for (step in steps) {
+            when (step.action) {
+                "set_timer" -> if (step.value.toLongOrNull()?.let { it in 1L..86400L } != true) return null
+                "set_alarm" -> if (!Regex("^(?:[01]?\\d|2[0-3]):[0-5]\\d$").matches(step.value)) return null
+                "dial_number" -> if (step.value.replace(Regex("[^0-9]"), "").length < 5) return null
+                "draft_message" -> if (step.value.isBlank()) return null
+                "youtube_search", "youtube_latest_search", "web_search", "open_app",
+                "tap_text", "type_text", "wait_for_text" -> if (step.value.isBlank()) return null
+            }
+        }
+
+        // Never tap controls that could send, pay, buy, delete, transfer, or confirm an order.
         if (steps.any { it.action == "tap_text" &&
-                Regex("(?iu)\\b(?:отправить|send|отправка|оплатить|купить|удалить)\\b").containsMatchIn(it.value) }) return null
+                Regex("(?iu)(отправ|\\bsend\\b|оплат|купить|удал|подтверд|перевод|\\btransfer\\b)").containsMatchIn(it.value) }) return null
 
         return steps
     }
