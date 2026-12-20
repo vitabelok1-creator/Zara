@@ -104,6 +104,8 @@ object ZaraAi {
     ): List<CommandStep>? = inferenceMutex.withLock {
         // Common YouTube tasks are parsed locally: no Qwen generation is needed.
         quickYouTubePlan(command)?.let { return@withLock it }
+        // Direct app launches are deterministic and should not spend time asking the LLM to plan them.
+        quickDirectCommand(command)?.let { return@withLock it }
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
         // Give the planner an isolated context so its JSON/tool instructions never leak into chat.
@@ -182,6 +184,31 @@ object ZaraAi {
             parsed.takeIf { it.isNotEmpty() }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun quickDirectCommand(command: String): List<CommandStep>? {
+        val normalized = command.lowercase()
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .removePrefix("пожалуйста ")
+            .removePrefix("зара ")
+            .trim()
+        val openVerbs = listOf("открой ", "запусти ", "включи ", "открывай ")
+        val target = openVerbs.firstNotNullOfOrNull { verb ->
+            normalized.takeIf { it.startsWith(verb) }?.removePrefix(verb)?.trim()
+        } ?: return null
+        return when (target) {
+            "ютуб", "ютюб", "youtube" -> listOf(CommandStep("open_youtube", ""))
+            "хром", "chrome", "браузер chrome" -> listOf(CommandStep("open_chrome", ""))
+            "настройки", "настройки телефона", "системные настройки" ->
+                listOf(CommandStep("open_settings", ""))
+            "телеграм", "telegram" -> listOf(CommandStep("open_app", "Telegram"))
+            "whatsapp", "ватсап" -> listOf(CommandStep("open_app", "WhatsApp"))
+            "instagram", "инстаграм" -> listOf(CommandStep("open_app", "Instagram"))
+            "калькулятор" -> listOf(CommandStep("open_app", "Калькулятор"))
+            else -> null
         }
     }
 
