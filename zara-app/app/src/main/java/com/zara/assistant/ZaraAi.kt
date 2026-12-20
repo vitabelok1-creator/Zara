@@ -72,22 +72,36 @@ object ZaraAi {
             if (!isReady()) load(context, manager.modelFile)
             // llama.cpp retains prior turns internally; reset it before injecting our bounded app history.
             withContext(Dispatchers.IO) { engine!!.setSystemPrompt(CHAT_SYSTEM_PROMPT) }
-            val recent = history.takeLast(8).joinToString("\n") { (user, text) ->
-                (if (user) "Пользователь: " else "Zara: ") + text.take(400)
+            // Keep the newest turns while enforcing a small prompt budget for the 2B model.
+            val recentParts = history.asReversed().take(8).map { (user, text) ->
+                (if (user) "Пользователь: " else "Zara: ") + text.trim().take(320)
+            }.asReversed()
+            val recentBuilder = StringBuilder()
+            for (part in recentParts) {
+                if (recentBuilder.length + part.length + 1 > 1800) break
+                if (recentBuilder.isNotEmpty()) recentBuilder.append('\n')
+                recentBuilder.append(part)
             }
-            val fullPrompt = if (recent.isBlank()) prompt else
-                "Продолжение диалога. История:\n$recent\n\nНовое сообщение пользователя: $prompt"
+            val recent = recentBuilder.toString()
+            val safePrompt = prompt.trim().take(2500)
+            val fullPrompt = if (recent.isBlank()) safePrompt else
+                "Контекст предыдущего диалога (сначала более ранние сообщения):\n$recent\n\nТекущий запрос пользователя: $safePrompt"
             val output = StringBuilder()
+            var tokenCount = 0
             withContext(Dispatchers.IO) {
                 engine!!.sendUserPrompt("$fullPrompt\n/no_think", 256).collect { token ->
                     output.append(token)
-                    val visible = stripThinking(output.toString())
-                    if (visible.isNotBlank()) {
-                        withContext(Dispatchers.Main) { onToken?.invoke(visible) }
+                    tokenCount++
+                    // Avoid re-running the cleanup regex and updating the UI for every tiny token.
+                    if (tokenCount % 4 == 0 || token.contains('\n')) {
+                        val visible = cleanAssistantText(output.toString())
+                        if (visible.isNotBlank()) {
+                            withContext(Dispatchers.Main) { onToken?.invoke(visible) }
+                        }
                     }
                 }
             }
-            stripThinking(output.toString()).ifBlank {
+            cleanAssistantText(output.toString()).ifBlank {
                 "Не удалось сформировать ответ. Попробуй переформулировать вопрос."
             }
         }
@@ -111,10 +125,10 @@ object ZaraAi {
         if (!isReady()) load(context, manager.modelFile)
         // Give the planner an isolated context so its JSON/tool instructions never leak into chat.
         withContext(Dispatchers.IO) { engine!!.setSystemPrompt(PLANNER_SYSTEM_PROMPT) }
-        val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
-            (if (user) "Пользователь: " else "Zara: ") + text.take(250)
-        }
-        val screen = ZaraAccessibilityService.screenSummary().take(1800)
+        val recent = history.asReversed().take(6).map { (user, text) ->
+            (if (user) "Пользователь: " else "Zara: ") + text.trim().take(180)
+        }.asReversed().joinToString("\n").take(1100)
+        val screen = ZaraAccessibilityService.screenSummary().take(1200)
         val instruction = """
             Ты планировщик действий Android-помощника Zara. Разбей просьбу пользователя на последовательные действия.
             Верни только один корректный JSON-объект без Markdown и пояснений: {"steps":[{"action":"...","value":"..."}]}.
@@ -316,6 +330,16 @@ object ZaraAi {
             CommandStep("youtube_latest_search", query),
             CommandStep("open_first_video", "")
         )
+    }
+
+    /** Normalize model output for the chat and voice output. */
+    private fun cleanAssistantText(raw: String): String {
+        return stripThinking(raw)
+            .replace("\\r\\n", "\n")
+            .replace("\\n", "\n")
+            .replace("\\r", "\n")
+            .replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), "")
+            .trim()
     }
 
     /** Remove Qwen3 private reasoning blocks before showing output in the chat. */
