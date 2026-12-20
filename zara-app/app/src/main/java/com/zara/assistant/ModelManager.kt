@@ -84,7 +84,7 @@ class ModelManager(context: Context) {
 
                 if (code == HttpURLConnection.HTTP_PARTIAL) {
                     val range = connection.getHeaderField("Content-Range").orEmpty()
-                    val match = Regex("^bytes (\\\\d+)-(\\\\d+)/(\\\\d+)$").find(range)
+                    val match = Regex("^bytes (\\d+)-(\\d+)/(\\d+)$").find(range)
                         ?: throw IllegalStateException("Сервер вернул некорректный диапазон загрузки.")
                     val rangeStart = match.groupValues[1].toLong()
                     val rangeEnd = match.groupValues[2].toLong()
