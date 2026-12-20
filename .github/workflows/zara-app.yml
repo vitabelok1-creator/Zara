@@ -10,11 +10,13 @@ on:
       - zara/1.3.7-faster-youtube
       - zara/1.3.8-chat-command-routing
       - zara/1.3.9-ai-core
+      - zara/1.4.0-qwen35-fast
     paths:
       - "zara-app/**"
       - ".github/workflows/zara-app.yml"
       - "gradlew"
       - "gradle/wrapper/**"
+
   workflow_dispatch:
 
 concurrency:
@@ -50,7 +52,7 @@ jobs:
         run: |
           git init llama.cpp
           git -C llama.cpp remote add origin https://github.com/ggml-org/llama.cpp.git
-          git -C llama.cpp fetch --depth 1 origin e922afc6eaafefa3aafe1ef5a806643171b46841
+          git -C llama.cpp fetch --depth 1 origin 53e4a1aa6f88a40e9046d23f43b28e9d6c32b8ee
           git -C llama.cpp checkout --detach FETCH_HEAD
 
       - name: Set up Gradle
