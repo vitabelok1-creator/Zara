@@ -208,10 +208,42 @@ object ZaraAi {
                 }
                 parsed.add(CommandStep(action, value))
             }
-            parsed.takeIf { it.isNotEmpty() }
+            validateCommandPlan(command, parsed)
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Rejects plans that are syntactically valid but do not match the user's explicit intent.
+     * This is a second safety layer after the model's JSON/action allowlist.
+     */
+    private fun validateCommandPlan(command: String, steps: List<CommandStep>): List<CommandStep>? {
+        if (steps.isEmpty() || steps.size > 7) return null
+        val request = command.lowercase(Locale("ru", "RU"))
+        val explicitlyRequestsPip = Regex("(?iu)плавающ|картинк[ауе] ?в ?картинк").containsMatchIn(request)
+        val explicitlyRequestsCall = Regex("(?iu)позвон|набери номер|соверши звонок").containsMatchIn(request)
+        val explicitlyRequestsDraft = Regex("(?iu)черновик сообщения|подготовь сообщение|напиши сообщение").containsMatchIn(request)
+        val explicitlyRequestsVideoOpen = Regex("(?iu)открой (?:первое )?видео|включи видео|запусти видео|посмотри видео").containsMatchIn(request)
+
+        // Never allow the model to invent sensitive or consequential operations.
+        if (steps.any { it.action == "dial_number" } && !explicitlyRequestsCall) return null
+        if (steps.any { it.action == "draft_message" } && !explicitlyRequestsDraft) return null
+        if (steps.any { it.action == "home_for_pip" } && !explicitlyRequestsPip) return null
+        if (steps.any { it.action == "open_first_video" } && !explicitlyRequestsVideoOpen &&
+            !request.contains("открой первое") && !request.contains("открой ролик")) return null
+
+        // Enter is only valid after Zara has explicitly entered a query or text.
+        val enterIndex = steps.indexOfFirst { it.action == "press_enter" }
+        if (enterIndex >= 0 && (enterIndex == 0 ||
+                steps.take(enterIndex).none { it.action == "type_text" || it.action == "youtube_search" ||
+                    it.action == "youtube_latest_search" || it.action == "web_search" })) return null
+
+        // A send-like tap is never an allowed automation, even if the model proposes it.
+        if (steps.any { it.action == "tap_text" &&
+                Regex("(?iu)\\b(?:отправить|send|отправка|оплатить|купить|удалить)\\b").containsMatchIn(it.value) }) return null
+
+        return steps
     }
 
 
