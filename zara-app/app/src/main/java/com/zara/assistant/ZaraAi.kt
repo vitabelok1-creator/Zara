@@ -126,8 +126,16 @@ object ZaraAi {
             Не выдумывай название приложения, поисковую фразу, текст или подпись кнопки.
             Разрешённые action:
             "open_youtube", "open_chrome", "open_app", "open_settings",
-            "youtube_search", "web_search", "tap_text", "type_text", "press_enter",
-            "wait_for_text", "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home".
+            "youtube_search", "youtube_latest_search", "web_search", "tap_text", "type_text", "press_enter",
+            "wait_for_text", "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home",
+            "set_timer", "set_alarm", "volume_up", "volume_down", "brightness_panel",
+            "torch_on", "torch_off", "wifi_panel", "bluetooth_panel", "dial_number", "draft_message",
+            "media_play", "media_pause", "media_toggle", "media_next", "media_previous".
+            Для set_timer укажи длительность в секундах; для set_alarm — время HH:mm.
+            Для dial_number укажи номер телефона, но только открой экран набора номера.
+            Для draft_message подготовь текст, но никогда не отправляй его.
+            Для Wi-Fi, Bluetooth и яркости открывай системную панель, не меняй настройки скрытно.
+            Не создавай шаги для отправки сообщений, звонка, оплаты, покупки или удаления.
             Пример для просьбы "открой YouTube, найди видео по Майнкрафту, открой первое видео и сделай плавающее окно":
             {"steps":[
               {"action":"open_youtube","value":""},
@@ -165,7 +173,8 @@ object ZaraAi {
         if (start < 0 || end <= start) return@withLock null
         try {
             val steps = JSONObject(cleanRaw.substring(start, end + 1)).optJSONArray("steps") ?: return@withLock null
-            if (steps.length() == 0 || steps.length() > 7) return@withLock null
+            if (steps.length() == 0) return@withLock emptyList()
+            if (steps.length() > 7) return@withLock null
             val allowed = setOf(
                 "open_youtube", "open_chrome", "open_app", "open_settings", "youtube_search",
                 "youtube_latest_search", "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
