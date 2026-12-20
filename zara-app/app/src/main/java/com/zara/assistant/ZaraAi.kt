@@ -68,28 +68,36 @@ object ZaraAi {
         history: List<Pair<Boolean, String>>,
         onToken: ((String) -> Unit)? = null
     ): String = inferenceMutex.withLock {
+            // Instant local answers for stable, common questions: no model inference required.
+            quickChatReply(prompt)?.let { answer ->
+                onToken?.invoke(answer)
+                return@withLock answer
+            }
             val manager = ModelManager(context)
             if (!isReady()) load(context, manager.modelFile)
             // llama.cpp retains prior turns internally; reset it before injecting our bounded app history.
             withContext(Dispatchers.IO) { engine!!.setSystemPrompt(CHAT_SYSTEM_PROMPT) }
             // Keep the newest turns while enforcing a small prompt budget for the 2B model.
-            val recentParts = history.asReversed().take(8).map { (user, text) ->
-                (if (user) "Пользователь: " else "Zara: ") + text.trim().take(320)
+            val simpleRequest = prompt.trim().length <= 100 &&
+                !Regex("(?iu)почему|объясни подробно|сравни|проанализируй|составь план|расскажи подробно").containsMatchIn(prompt)
+            val recentParts = history.asReversed().take(if (simpleRequest) 3 else 6).map { (user, text) ->
+                (if (user) "Пользователь: " else "Zara: ") + text.trim().take(if (simpleRequest) 140 else 240)
             }.asReversed()
             val recentBuilder = StringBuilder()
             for (part in recentParts) {
-                if (recentBuilder.length + part.length + 1 > 1800) break
+                if (recentBuilder.length + part.length + 1 > if (simpleRequest) 500 else 1200) break
                 if (recentBuilder.isNotEmpty()) recentBuilder.append('\n')
                 recentBuilder.append(part)
             }
             val recent = recentBuilder.toString()
-            val safePrompt = prompt.trim().take(2500)
+            val safePrompt = prompt.trim().take(if (simpleRequest) 700 else 1800)
             val fullPrompt = if (recent.isBlank()) safePrompt else
-                "Контекст предыдущего диалога (сначала более ранние сообщения):\n$recent\n\nТекущий запрос пользователя: $safePrompt"
+                "Краткий контекст диалога:\n$recent\n\nТекущий запрос: $safePrompt"
             val output = StringBuilder()
             var tokenCount = 0
+            val maxTokens = if (simpleRequest) 112 else 224
             withContext(Dispatchers.IO) {
-                engine!!.sendUserPrompt("$fullPrompt\n/no_think", 256).collect { token ->
+                engine!!.sendUserPrompt("$fullPrompt\n/no_think", maxTokens).collect { token ->
                     output.append(token)
                     tokenCount++
                     // Avoid re-running the cleanup regex and updating the UI for every tiny token.
@@ -106,6 +114,21 @@ object ZaraAi {
             }
         }
 
+
+    /** Fast deterministic answers for common questions that do not need generative reasoning. */
+    private fun quickChatReply(prompt: String): String? {
+        val normalized = prompt.lowercase(Locale("ru", "RU"))
+            .replace(Regex("[^\\\\p{L}\\\\p{N}\\\\s]"), " ")
+            .replace(Regex("\\\\s+"), " ")
+            .trim()
+            .removePrefix("зара ")
+            .removePrefix("пожалуйста ")
+            .trim()
+        val asksAboutAssistant = Regex("(?iu)^(?:расскажи о себе|кто ты|что ты умеешь|расскажи о своих возможностях|какие у тебя возможности|что ты можешь делать)(?:\\\\s+мне)?$")
+            .matches(normalized)
+        if (!asksAboutAssistant) return null
+        return "Я Zara — локальный ИИ-помощник на твоём телефоне. Я могу отвечать на вопросы, поддерживать диалог, помогать с информацией и выполнять поддерживаемые команды Android: открывать приложения, искать видео, управлять некоторыми настройками и мультимедиа. Сложные запросы разбиваю на шаги. Часть функций зависит от разрешений и возможностей Android. После загрузки модели могу работать без интернета."
+    }
 
     data class CommandStep(val action: String, val value: String)
 
