@@ -672,7 +672,20 @@ class HomeActivity : Activity() {
             }
             setStatus("ШАГ ${index + 1} ИЗ ${steps.size}")
             setTranscript("$label…")
-            onProgress?.invoke("Шаг ${index + 1} из ${steps.size}: $label…")
+            onProgress?.invoke("Шаг \${index + 1} из \${steps.size}: $label…")
+            // Hard safety gate: Zara may prepare a Telegram draft, but must never send it.
+            val activePackage = ZaraAccessibilityService.activePackageName().lowercase(Locale.ROOT)
+            val isTelegram = activePackage == "org.telegram.messenger" ||
+                activePackage.startsWith("org.telegram.messenger.") ||
+                activePackage == "org.thunderdog.challegram"
+            val isSendButton = step.action == "tap_text" &&
+                Regex("(?iu)\\b(?:отправить|send)\\b").containsMatchIn(step.value)
+            if ((isTelegram && step.action == "press_enter") || isSendButton) {
+                val blocked = "Отправку сообщений Zara не выполняет автоматически. Текст можно проверить и отправить вручную."
+                setStatus("АВТООТПРАВКА ЗАБЛОКИРОВАНА")
+                setTranscript(blocked)
+                return (completed + blocked).joinToString("\n")
+            }
             val ok = try {
                 when (step.action) {
                     "open_youtube" -> launchPackage("com.google.android.youtube")
