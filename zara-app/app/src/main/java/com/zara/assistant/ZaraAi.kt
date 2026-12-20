@@ -284,8 +284,11 @@ object ZaraAi {
         val timer = Regex("^(?:поставь|установи|запусти) таймер(?: на)? (\\d+) (секунд(?:у|ы)?|с|минут(?:у|ы)?|мин)$")
             .find(normalized)
         if (timer != null) {
-            val amount = timer.groupValues[1].toIntOrNull()?.takeIf { it in 1..86400 } ?: return null
+            val amount = timer.groupValues[1].toIntOrNull() ?: return null
             val unit = timer.groupValues[2]
+            // Keep the conversion inside the supported 24-hour timer range without Int overflow.
+            val maxAmount = if (unit.startsWith("мин")) 1440 else 86400
+            if (amount !in 1..maxAmount) return null
             val seconds = if (unit.startsWith("мин")) amount * 60 else amount
             return listOf(CommandStep("set_timer", seconds.toString()))
         }
