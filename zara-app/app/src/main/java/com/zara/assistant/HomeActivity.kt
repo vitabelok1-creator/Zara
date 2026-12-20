@@ -887,7 +887,7 @@ class HomeActivity : Activity() {
                     "Убедись, что Zara разрешён доступ к специальным возможностям и нужный экран открыт."
                 setStatus("ЦЕПОЧКА ОСТАНОВЛЕНА")
                 setTranscript(message)
-                return (completed + message).joinToString("\\n")
+                return (completed + message).joinToString("\n")
             }
             completed.add("✓ $label")
             when (step.action) {
@@ -899,10 +899,10 @@ class HomeActivity : Activity() {
                 else -> delay(350)
             }
         }
-        val result = completed.joinToString("\\n") +
+        val result = completed.joinToString("\n") +
             if (steps.any { it.action == "home_for_pip" })
-                "\\nПопытка PiP выполнена. Плавающее окно появится только если YouTube и настройки телефона разрешают PiP."
-            else "\\nВсе шаги выполнены."
+                "\nПопытка PiP выполнена. Плавающее окно появится только если YouTube и настройки телефона разрешают PiP."
+            else "\nВсе шаги выполнены."
         setStatus("ЦЕПОЧКА ЗАВЕРШЕНА")
         setTranscript(result)
         return result
