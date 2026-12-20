@@ -9,6 +9,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.media.AudioManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
@@ -59,6 +62,7 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ZaraSpeech.initialize(applicationContext)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         panelActive = getSharedPreferences("zara_panel", MODE_PRIVATE).getBoolean("active", false)
         restoreChatHistory()
@@ -351,6 +355,9 @@ class HomeActivity : Activity() {
         val notifications = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val accessibility = isZaraAccessibilityEnabled()
         showAppScreen("Настройки", "Управляй работой и разрешениями Zara") {
+            addScreenCard("Голос Zara", "Русский голос Android. Можно изменить скорость и высоту голоса или отключить речь.", "Настроить") {
+                showVoiceSettingsDialog()
+            }
             addScreenCard("Нейросеть Qwen", "Загрузка и управление локальной моделью ИИ.", "Открыть") {
                 startActivity(Intent(this@HomeActivity, ModelSettingsActivity::class.java))
             }
@@ -378,6 +385,75 @@ class HomeActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
         }
+    }
+
+    private fun showVoiceSettingsDialog() {
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val muted = ZaraSpeech.isMuted(this)
+        val muteButton = android.widget.Button(this).apply {
+            text = if (muted) "Включить голос" else "Замолчать"
+            isAllCaps = false
+            setOnClickListener {
+                val next = !ZaraSpeech.isMuted(this@HomeActivity)
+                ZaraSpeech.setMuted(this@HomeActivity, next)
+                text = if (next) "Включить голос" else "Замолчать"
+            }
+        }
+        content.addView(muteButton)
+        val speedLabel = TextView(this).apply {
+            setTextColor(Color.rgb(226, 211, 240))
+            text = "Скорость речи: %.2f".format(Locale.US, ZaraSpeech.speed(this@HomeActivity))
+            setPadding(0, dp(12), 0, 0)
+        }
+        content.addView(speedLabel)
+        val speed = android.widget.SeekBar(this).apply {
+            max = 85
+            progress = ((ZaraSpeech.speed(this@HomeActivity) - 0.65f) / 0.85f * max).toInt().coerceIn(0, max)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                    val rate = 0.65f + value / 100f * 0.85f
+                    ZaraSpeech.setSpeed(this@HomeActivity, rate)
+                    speedLabel.text = "Скорость речи: %.2f".format(Locale.US, rate)
+                }
+                override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
+            })
+        }
+        content.addView(speed)
+        val pitchLabel = TextView(this).apply {
+            setTextColor(Color.rgb(226, 211, 240))
+            text = "Высота голоса: %.2f".format(Locale.US, ZaraSpeech.pitch(this@HomeActivity))
+            setPadding(0, dp(8), 0, 0)
+        }
+        content.addView(pitchLabel)
+        val pitch = android.widget.SeekBar(this).apply {
+            max = 70
+            progress = ((ZaraSpeech.pitch(this@HomeActivity) - 0.7f) / 0.7f * max).toInt().coerceIn(0, max)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                    val tone = 0.7f + value / 100f * 0.7f
+                    ZaraSpeech.setPitch(this@HomeActivity, tone)
+                    pitchLabel.text = "Высота голоса: %.2f".format(Locale.US, tone)
+                }
+                override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
+            })
+        }
+        content.addView(pitch)
+        val test = android.widget.Button(this).apply {
+            text = "Проверить голос"
+            isAllCaps = false
+            setOnClickListener { ZaraSpeech.speak(this@HomeActivity, "Привет. Я Zara. Проверка русского голоса.") }
+        }
+        content.addView(test)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Голос Zara")
+            .setView(content)
+            .setPositiveButton("Готово", null)
+            .show()
     }
 
     private fun showFeaturesScreen() {
@@ -583,6 +659,7 @@ class HomeActivity : Activity() {
                     while (chatMessages.size > 100) chatMessages.removeAt(0)
                     saveChatHistory()
                     addChatBubble(messages, false, reply)
+                    ZaraSpeech.speak(applicationContext, reply)
                     send.isEnabled = true
                     input.isEnabled = true
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
@@ -629,7 +706,7 @@ class HomeActivity : Activity() {
         // or a floating window in an informational question as a phone-control command.
         val commandLead = Regex(
             "^(?:(?:пожалуйста|можешь|можно|давай|мне нужно|мне надо|хочу|помоги(?: мне)?)\\s+)*" +
-                "(?:открой|запусти|перейди|переключи|нажми|введи|напиши|прокрути|листай|найди|найти|поищи|загугли|включи|выключи|верни|отправь)\\b"
+                "(?:открой|запусти|перейди|переключи|нажми|введи|напиши|прокрути|листай|найди|найти|поищи|загугли|включи|выключи|верни|отправь|поставь|установи|позвони|набери|увеличь|уменьши|прибавь|убавь|подготовь|создай)\\b"
         )
         val searchIntent = normalized.startsWith("сделай поиск ") ||
             normalized.startsWith("сделай поисковый запрос ") ||
@@ -659,6 +736,17 @@ class HomeActivity : Activity() {
                 "web_search" -> "Ищу в интернете: ${step.value}"
                 "wait_for_text" -> "Жду появления: ${step.value}"
                 "open_first_video" -> "Открываю первое видео"
+                "set_timer" -> "Ставлю таймер"
+                "set_alarm" -> "Открываю установку будильника"
+                "volume_up" -> "Увеличиваю громкость"
+                "volume_down" -> "Уменьшаю громкость"
+                "brightness_panel" -> "Открываю настройки яркости"
+                "torch_on" -> "Включаю фонарик"
+                "torch_off" -> "Выключаю фонарик"
+                "wifi_panel" -> "Открываю настройки Wi-Fi"
+                "bluetooth_panel" -> "Открываю настройки Bluetooth"
+                "dial_number" -> "Открываю набор номера"
+                "draft_message" -> "Готовлю черновик сообщения"
                 "home_for_pip" -> "Пробую включить плавающее окно"
                 "tap_text" -> "Нажимаю: ${step.value}"
                 "type_text" -> "Ввожу текст"
@@ -692,6 +780,60 @@ class HomeActivity : Activity() {
                     "open_chrome" -> launchPackage("com.android.chrome")
                     "open_app" -> launchAppByName(step.value)
                     "open_settings" -> { startActivity(Intent(Settings.ACTION_SETTINGS)); true }
+                    "set_timer" -> {
+                        val seconds = step.value.toIntOrNull()?.takeIf { it in 1..86400 } ?: return false
+                        startActivity(Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                            .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
+                            .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "Zara")
+                            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false))
+                        true
+                    }
+                    "set_alarm" -> {
+                        val parts = step.value.split(":")
+                        val hour = parts.getOrNull(0)?.toIntOrNull() ?: return false
+                        val minute = parts.getOrNull(1)?.toIntOrNull() ?: return false
+                        if (hour !in 0..23 || minute !in 0..59) return false
+                        startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                            .putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                            .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                            .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "Zara"))
+                        true
+                    }
+                    "volume_up" -> {
+                        (getSystemService(AUDIO_SERVICE) as AudioManager)
+                            .adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                        true
+                    }
+                    "volume_down" -> {
+                        (getSystemService(AUDIO_SERVICE) as AudioManager)
+                            .adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                        true
+                    }
+                    "brightness_panel" -> {
+                        val panel = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_BRIGHTNESS else Settings.ACTION_DISPLAY_SETTINGS
+                        startActivity(Intent(panel))
+                        true
+                    }
+                    "torch_on" -> setTorch(true)
+                    "torch_off" -> setTorch(false)
+                    "wifi_panel" -> {
+                        val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+                        startActivity(Intent(action)); true
+                    }
+                    "bluetooth_panel" -> {
+                        val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_BLUETOOTH else Settings.ACTION_BLUETOOTH_SETTINGS
+                        startActivity(Intent(action)); true
+                    }
+                    "dial_number" -> {
+                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(step.value))))
+                        true
+                    }
+                    "draft_message" -> {
+                        val sendIntent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, step.value)
+                        startActivity(Intent.createChooser(sendIntent, "Выбери приложение для черновика"))
+                        true
+                    }
                     "youtube_search" -> {
                         startActivity(Intent(Intent.ACTION_VIEW,
                             Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(step.value))))
@@ -749,6 +891,20 @@ class HomeActivity : Activity() {
         setStatus("ЦЕПОЧКА ЗАВЕРШЕНА")
         setTranscript(result)
         return result
+    }
+
+    private fun setTorch(enabled: Boolean): Boolean {
+        return try {
+            val cameraManager = getSystemService(CAMERA_SERVICE) as CameraManager
+            val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id)
+                    .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return false
+            cameraManager.setTorchMode(cameraId, enabled)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private suspend fun waitForVisibleText(query: String, timeoutMs: Long): Boolean {
@@ -1181,6 +1337,7 @@ class HomeActivity : Activity() {
         chatMessages.add(false to result)
         while (chatMessages.size > 100) chatMessages.removeAt(0)
         saveChatHistory()
+        ZaraSpeech.speak(applicationContext, result)
     }
 
     private fun showUnsupported(spokenText: String) {
