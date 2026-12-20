@@ -6,6 +6,7 @@ import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -20,6 +21,18 @@ object ZaraAi {
     @Volatile private var loaded = false
     private val lock = Any()
     private val inferenceMutex = Mutex()
+
+    private const val CHAT_SYSTEM_PROMPT =
+        "Ты Zara — русскоязычный ИИ-помощник. Отвечай на русском, естественно, точно и по существу. " +
+        "Определи, чего хочет пользователь: ответ, объяснение, совет или продолжение темы. " +
+        "Учитывай переданную историю, не проси повторять уже сообщённые сведения. " +
+        "Если без уточнения нельзя ответить точно, задай один короткий вопрос. " +
+        "Не выдумывай факты и результаты действий. Не утверждай, что выполнила действие на телефоне без подтверждения. " +
+        "Для простых вопросов отвечай прямо, для сложных структурируй ответ. Не выводи JSON и служебные данные. /no_think"
+
+    private const val PLANNER_SYSTEM_PROMPT =
+        "Ты планировщик действий Android-помощника Zara. Возвращай только безопасный план действий в JSON. " +
+        "Не добавляй действий, которых пользователь явно не просил. Не выдумывай факты и элементы интерфейса. /no_think"
 
     suspend fun isReady(): Boolean = loaded && engine?.state?.value is InferenceEngine.State.ModelReady
 
@@ -41,31 +54,39 @@ object ZaraAi {
             // Model initialization and native backend work must never block the Android UI thread.
             withContext(Dispatchers.IO) {
                 instance.loadModel(modelFile.absolutePath)
-                instance.setSystemPrompt(
-                    "Ты Zara — русскоязычный ИИ-помощник для Android. Отвечай естественно, ясно и по делу. " +
-                    "Учитывай историю диалога, если она дана в сообщении. Не утверждай, что выполнила действия на телефоне, " +
-                    "если они фактически не были выполнены. Если не знаешь ответ, честно скажи об этом. " +
-                    "Не показывай внутренние рассуждения, отвечай только итоговым сообщением. /no_think"
-                )
+                instance.setSystemPrompt(CHAT_SYSTEM_PROMPT)
             }
         }
         loaded = true
     }
 
 
-    suspend fun reply(context: Context, prompt: String, history: List<Pair<Boolean, String>>): String =
-        inferenceMutex.withLock {
+    suspend fun reply(
+        context: Context,
+        prompt: String,
+        history: List<Pair<Boolean, String>>,
+        onToken: ((String) -> Unit)? = null
+    ): String = inferenceMutex.withLock {
             val manager = ModelManager(context)
             if (!isReady()) load(context, manager.modelFile)
-            val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
-                (if (user) "Пользователь: " else "Zara: ") + text.take(500)
+            // llama.cpp retains prior turns internally; reset it before injecting our bounded app history.
+            withContext(Dispatchers.IO) { engine!!.setSystemPrompt(CHAT_SYSTEM_PROMPT) }
+            val recent = history.takeLast(8).joinToString("\n") { (user, text) ->
+                (if (user) "Пользователь: " else "Zara: ") + text.take(400)
             }
             val fullPrompt = if (recent.isBlank()) prompt else
                 "Продолжение диалога. История:\n$recent\n\nНовое сообщение пользователя: $prompt"
-            val tokens = withContext(Dispatchers.IO) {
-                engine!!.sendUserPrompt("$fullPrompt\n/no_think", 256).toList()
+            val output = StringBuilder()
+            withContext(Dispatchers.IO) {
+                engine!!.sendUserPrompt("$fullPrompt\n/no_think", 256).collect { token ->
+                    output.append(token)
+                    val visible = stripThinking(output.toString())
+                    if (visible.isNotBlank()) {
+                        withContext(Dispatchers.Main) { onToken?.invoke(visible) }
+                    }
+                }
             }
-            stripThinking(tokens.joinToString("")).ifBlank {
+            stripThinking(output.toString()).ifBlank {
                 "Не удалось сформировать ответ. Попробуй переформулировать вопрос."
             }
         }
@@ -85,13 +106,21 @@ object ZaraAi {
         quickYouTubePlan(command)?.let { return@withLock it }
         val manager = ModelManager(context)
         if (!isReady()) load(context, manager.modelFile)
+        // Give the planner an isolated context so its JSON/tool instructions never leak into chat.
+        withContext(Dispatchers.IO) { engine!!.setSystemPrompt(PLANNER_SYSTEM_PROMPT) }
         val recent = history.takeLast(6).joinToString("\n") { (user, text) ->
             (if (user) "Пользователь: " else "Zara: ") + text.take(250)
         }
+        val screen = ZaraAccessibilityService.screenSummary().take(1800)
         val instruction = """
             Ты планировщик действий Android-помощника Zara. Разбей просьбу пользователя на последовательные действия.
-            Верни только JSON: {"steps":[{"action":"...","value":"..."}]}.
+            Верни только один корректный JSON-объект без Markdown и пояснений: {"steps":[{"action":"...","value":"..."}]}.
+            Всегда используй двойные кавычки. Не добавляй текст до или после JSON.
             Каждый шаг выполняется отдельно, в указанном порядке. Не объединяй несколько действий в один шаг.
+            Сначала выдели конечную цель пользователя, затем добавь только необходимые действия для неё.
+            Не считай упоминание приложения просьбой открыть его, если пользователь явно этого не просит.
+            Если запрос только информационный или не требует действий на телефоне, верни {"steps":[]}.
+            Не выдумывай название приложения, поисковую фразу, текст или подпись кнопки.
             Разрешённые action:
             "open_youtube", "open_chrome", "open_app", "open_settings",
             "youtube_search", "web_search", "tap_text", "type_text", "press_enter",
@@ -107,25 +136,33 @@ object ZaraAi {
             Для youtube_search укажи только поисковую фразу, без слов "найди видео".
             Для open_app укажи название приложения.
             Для tap_text укажи точную видимую надпись.
+            Используй только подписи, которые действительно видны на текущем экране, если они переданы ниже.
+            Не выдумывай координаты, кнопки или названия элементов.
             Для type_text укажи только текст для ввода.
             wait_for_text используй только если нужно дождаться элемента или результата на экране.
             home_for_pip используй только если пользователь просит плавающее окно/картинку-в-картинке; это лишь попытка вызвать системный PiP через кнопку Домой.
             Не добавляй open_first_video, если пользователь просил только поиск, без открытия видео.
             Не обещай, что PiP обязательно сработает: это зависит от приложения, настроек и Android.
-            Не выполняй отправку сообщений, удаление, покупки, платежи, переводы денег или подтверждение заказов.
+            Никогда не отправляй сообщения автоматически: разрешено только подготовить текст и оставить пользователю отправку.
+            Не выполняй удаление, покупки, платежи, переводы денег или подтверждение заказов.
+            Если пользователь просит действие с необратимыми последствиями, не создавай такой шаг.
             Не придумывай шаги и не добавляй лишние действия. Максимум 7 шагов.
-            Контекст:
+            История диалога:
             $recent
+            Текущий экран телефона (редактируемые поля и пароли исключены):
+            $screen
             Запрос пользователя: ${command.take(500)}
         """.trimIndent()
         val raw = withContext(Dispatchers.IO) {
-            engine!!.sendUserPrompt("$instruction\\n/no_think", 192).toList().joinToString("")
+            engine!!.sendUserPrompt("$instruction\n/no_think", 224).toList().joinToString("")
         }.trim()
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
+        val cleanRaw = stripThinking(raw).replace(Regex("(?s)^```(?:json)?\\s*|\\s*```$"), "").trim()
+        val start = cleanRaw.indexOf('{')
+        val end = cleanRaw.lastIndexOf('}')
         if (start < 0 || end <= start) return@withLock null
         try {
-            val steps = JSONObject(raw.substring(start, end + 1)).optJSONArray("steps") ?: return@withLock null
+            val steps = JSONObject(cleanRaw.substring(start, end + 1)).optJSONArray("steps") ?: return@withLock null
+            if (steps.length() == 0 || steps.length() > 7) return@withLock null
             val allowed = setOf(
                 "open_youtube", "open_chrome", "open_app", "open_settings", "youtube_search",
                 "youtube_latest_search", "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
@@ -133,7 +170,7 @@ object ZaraAi {
             )
             val parsed = mutableListOf<CommandStep>()
             for (index in 0 until minOf(steps.length(), 7)) {
-                val item = steps.optJSONObject(index) ?: continue
+                val item = steps.optJSONObject(index) ?: return@withLock null
                 val action = item.optString("action", "none")
                 val value = item.optString("value", "").trim().take(300)
                 if (action !in allowed) return@withLock null

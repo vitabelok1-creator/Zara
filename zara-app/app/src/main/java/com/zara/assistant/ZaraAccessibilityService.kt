@@ -19,6 +19,8 @@ class ZaraAccessibilityService : AccessibilityService() {
         fun hasVisibleText(text: String): Boolean = current?.containsVisibleText(text) ?: false
         fun clickFirstVideoResult(): Boolean = current?.clickFirstVideo() ?: false
         fun pressEnter(): Boolean = current?.pressImeEnter() ?: false
+        fun screenSummary(): String = current?.readVisibleScreen().orEmpty()
+        fun activePackageName(): String = current?.readActivePackageName().orEmpty()
     }
 
     override fun onServiceConnected() {
@@ -29,6 +31,37 @@ class ZaraAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
     override fun onInterrupt() {}
+
+    /**
+     * Returns a small, privacy-conscious description of the current screen for local AI planning.
+     * Editable fields and password nodes are excluded so typed secrets are never copied into the prompt.
+     */
+    private fun readActivePackageName(): String = rootInActiveWindow?.packageName?.toString().orEmpty()
+
+    private fun readVisibleScreen(): String {
+        val root = rootInActiveWindow ?: return ""
+        val app = root.packageName?.toString()?.take(100).orEmpty()
+        val labels = linkedSetOf<String>()
+        fun collect(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 12 || labels.size >= 45) return
+            if (node.isVisibleToUser && !node.isPassword && !node.isEditable) {
+                val label = (node.text?.toString() ?: node.contentDescription?.toString())
+                    ?.trim()?.take(120).orEmpty()
+                if (label.isNotBlank()) {
+                    labels.add((if (node.isClickable) "[нажимаемый элемент] " else "- ") + label)
+                }
+            }
+            for (index in 0 until node.childCount) {
+                node.getChild(index)?.let { collect(it, depth + 1) }
+                if (labels.size >= 45) break
+            }
+        }
+        collect(root, 0)
+        return buildString {
+            if (app.isNotBlank()) append("Текущее приложение: ").append(app).append('\n')
+            append(labels.joinToString("\n").take(1800))
+        }
+    }
 
     private fun clickVisibleText(query: String): Boolean {
         val root = rootInActiveWindow ?: return false

@@ -623,19 +623,26 @@ class HomeActivity : Activity() {
         // Without this, "Зара, открой ChatGPT..." was treated as ordinary chat and
         // the model could display its internal JSON plan instead of executing it.
         val commandText = message.trim().replace(Regex("(?iu)^зара[,:;\\s]+"), "").trim()
-        val normalized = commandText.lowercase(Locale("ru", "RU")).trim()
-        val looksLikeCommand = normalized.startsWith("открой ") ||
-            normalized.startsWith("запусти ") || normalized.startsWith("перейди ") ||
-            normalized.startsWith("нажми ") || normalized.startsWith("введи ") ||
-            normalized.startsWith("напиши ") || normalized.startsWith("прокрути ") ||
-            normalized.startsWith("листай ") || normalized.startsWith("найди ") ||
-            normalized.startsWith("найти ") || normalized.startsWith("поищи ") ||
-            normalized.startsWith("загугли ") || normalized.contains("плавающ") ||
-            normalized.contains("картинке-в-картинке") || normalized.contains("youtube") ||
-            normalized.contains("ютуб") ||
+        val normalized = commandText.lowercase(Locale("ru", "RU"))
+            .replace(Regex("[,!?;:]"), " ").replace(Regex("\\s+"), " ").trim()
+        // Recognize polite/natural requests, but don't treat every mention of YouTube
+        // or a floating window in an informational question as a phone-control command.
+        val commandLead = Regex(
+            "^(?:(?:пожалуйста|можешь|можно|давай|мне нужно|мне надо|хочу|помоги(?: мне)?)\\s+)*" +
+                "(?:открой|запусти|перейди|переключи|нажми|введи|напиши|прокрути|листай|найди|найти|поищи|загугли|включи|выключи|верни|отправь)\\b"
+        )
+        val searchIntent = normalized.startsWith("сделай поиск ") ||
+            normalized.startsWith("сделай поисковый запрос ") ||
+            normalized.startsWith("поищи ") || normalized.startsWith("найди ")
+        val floatingIntent = normalized.contains("плавающ") &&
+            Regex("\\b(сделай|открой|переведи|помести|переключи|включи)\\b").containsMatchIn(normalized)
+        val youtubeIntent = (normalized.startsWith("youtube ") || normalized.startsWith("ютуб ") || normalized.startsWith("ютюб ")) &&
+            Regex("\\b(открой|найди|найти|поищи|включи)\\b").containsMatchIn(normalized)
+        val looksLikeCommand = commandLead.containsMatchIn(normalized) || searchIntent ||
+            floatingIntent || youtubeIntent ||
             normalized in listOf("назад", "домой", "вниз", "вверх", "открой настройки")
 
-        if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history)
+        if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history) { partial -> onProgress?.invoke(partial) }
         val steps = ZaraAi.planCommand(applicationContext, commandText, history)
             ?: return "Не получилось составить безопасный план действий. Попробуй уточнить запрос."
         return executeCommandPlan(steps, onProgress)
@@ -666,6 +673,19 @@ class HomeActivity : Activity() {
             setStatus("ШАГ ${index + 1} ИЗ ${steps.size}")
             setTranscript("$label…")
             onProgress?.invoke("Шаг ${index + 1} из ${steps.size}: $label…")
+            // Hard safety gate: Zara may prepare a Telegram draft, but must never send it.
+            val activePackage = ZaraAccessibilityService.activePackageName().lowercase(Locale.ROOT)
+            val isTelegram = activePackage == "org.telegram.messenger" ||
+                activePackage.startsWith("org.telegram.messenger.") ||
+                activePackage == "org.thunderdog.challegram"
+            val isSendButton = step.action == "tap_text" &&
+                Regex("(?iu)\\b(?:отправить|send)\\b").containsMatchIn(step.value)
+            if ((isTelegram && step.action == "press_enter") || isSendButton) {
+                val blocked = "Отправку сообщений Zara не выполняет автоматически. Текст можно проверить и отправить вручную."
+                setStatus("АВТООТПРАВКА ЗАБЛОКИРОВАНА")
+                setTranscript(blocked)
+                return (completed + blocked).joinToString("\n")
+            }
             val ok = try {
                 when (step.action) {
                     "open_youtube" -> launchPackage("com.google.android.youtube")
