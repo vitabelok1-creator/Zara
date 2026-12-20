@@ -723,6 +723,9 @@ class HomeActivity : Activity() {
         if (!looksLikeCommand) return ZaraAi.reply(applicationContext, message, history) { partial -> onProgress?.invoke(partial) }
         val steps = ZaraAi.planCommand(applicationContext, commandText, history)
             ?: return "Не получилось составить безопасный план действий. Попробуй уточнить запрос."
+        if (steps.isEmpty()) {
+            return ZaraAi.reply(applicationContext, message, history) { partial -> onProgress?.invoke(partial) }
+        }
         return executeCommandPlan(steps, onProgress)
     }
 
@@ -1349,6 +1352,20 @@ class HomeActivity : Activity() {
             if (steps == null) {
                 showUnsupported(spokenText)
                 addVoiceExchange(spokenText, transcript.text.toString())
+                return@launch
+            }
+            if (steps.isEmpty()) {
+                setStatus("ФОРМИРУЮ ОТВЕТ")
+                val answer = try {
+                    ZaraAi.reply(applicationContext, spokenText, history) { partial ->
+                        setTranscript(partial)
+                    }
+                } catch (error: Exception) {
+                    "Не удалось сформировать ответ. " + (error.message ?: "Попробуй ещё раз.")
+                }
+                setStatus("ОТВЕТ ГОТОВ")
+                setTranscript(answer)
+                addVoiceExchange(spokenText, answer)
                 return@launch
             }
             val result = executeCommandPlan(steps)
