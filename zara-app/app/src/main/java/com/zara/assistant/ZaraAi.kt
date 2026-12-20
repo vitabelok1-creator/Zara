@@ -91,11 +91,14 @@ object ZaraAi {
             }
             val recent = recentBuilder.toString()
             val safePrompt = prompt.trim().take(if (simpleRequest) 700 else 1800)
-            val fullPrompt = if (recent.isBlank()) safePrompt else
+            val responseStyle = if (simpleRequest) {
+                "Ответь кратко и сразу по сути, максимум в двух предложениях. Не добавляй вступление и повтор вопроса. "
+            } else ""
+            val fullPrompt = responseStyle + if (recent.isBlank()) safePrompt else
                 "Краткий контекст диалога:\n$recent\n\nТекущий запрос: $safePrompt"
             val output = StringBuilder()
             var tokenCount = 0
-            val maxTokens = if (simpleRequest) 112 else 224
+            val maxTokens = if (simpleRequest) 80 else 224
             withContext(Dispatchers.IO) {
                 engine!!.sendUserPrompt("$fullPrompt\n/no_think", maxTokens).collect { token ->
                     output.append(token)
