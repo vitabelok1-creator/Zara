@@ -772,12 +772,15 @@ class HomeActivity : Activity() {
             onProgress?.invoke("Шаг ${index + 1} из ${steps.size}: $label…")
             // Hard safety gate: Zara may prepare a Telegram draft, but must never send it.
             val activePackage = ZaraAccessibilityService.activePackageName().lowercase(Locale.ROOT)
-            val isTelegram = activePackage == "org.telegram.messenger" ||
-                activePackage.startsWith("org.telegram.messenger.") ||
-                activePackage == "org.thunderdog.challegram"
+            val isMessenger = activePackage in setOf(
+                "org.telegram.messenger", "org.thunderdog.challegram",
+                "com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms",
+                "com.discord", "com.instagram.android", "jp.naver.line.android",
+                "com.viber.voip", "com.facebook.orca", "com.google.android.apps.messaging"
+            ) || activePackage.startsWith("org.telegram.messenger.")
             val isSendButton = step.action == "tap_text" &&
-                Regex("(?iu)\\b(?:отправить|send)\\b").containsMatchIn(step.value)
-            if ((isTelegram && step.action == "press_enter") || isSendButton) {
+                Regex("(?iu)\\b(?:отправить|send|отправка)\\b").containsMatchIn(step.value)
+            if ((isMessenger && step.action == "press_enter") || isSendButton) {
                 val blocked = "Отправку сообщений Zara не выполняет автоматически. Текст можно проверить и отправить вручную."
                 setStatus("АВТООТПРАВКА ЗАБЛОКИРОВАНА")
                 setTranscript(blocked)
