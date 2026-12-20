@@ -56,7 +56,7 @@ class ModelSettingsActivity : Activity() {
             setTextColor(Color.WHITE)
         })
         root.addView(TextView(this).apply {
-            text = "Локальная модель Qwen 1.7B · работает на телефоне после загрузки"
+            text = "Локальная модель Qwen3.5 2B · работает на телефоне после загрузки"
             textSize = 14f
             setTextColor(Color.rgb(183, 163, 198))
             setPadding(0, dp(8), 0, dp(18))
@@ -80,7 +80,7 @@ class ModelSettingsActivity : Activity() {
         deleteButton = makeButton("Удалить модель") { confirmDelete() }
         root.addView(deleteButton, buttonParams())
         root.addView(TextView(this).apply {
-            text = "Размер загрузки — около 1,28 ГБ. Нужен Wi-Fi и достаточно свободного места. Модель хранится в закрытой памяти приложения. Первый запуск может занять некоторое время."
+            text = "Размер загрузки — около 1,29 ГБ. Нужен Wi-Fi и достаточно свободного места. Модель хранится в закрытой памяти приложения. Первый запуск может занять некоторое время."
             textSize = 12f
             setTextColor(Color.rgb(160, 145, 172))
             setPadding(dp(2), dp(12), dp(2), 0)
@@ -145,7 +145,7 @@ class ModelSettingsActivity : Activity() {
             try {
                 ZaraAi.load(applicationContext, manager.modelFile)
                 modelLoaded = true
-                status.text = "Qwen загружена. Открой чат Zara и начни общение."
+                status.text = "Qwen3.5 загружена. Открой чат Zara и начни общение."
             } catch (error: Exception) {
                 modelLoaded = false
                 status.text = "Не удалось запустить модель: ${error.message ?: error.javaClass.simpleName}"
@@ -157,8 +157,8 @@ class ModelSettingsActivity : Activity() {
 
     private fun confirmDelete() {
         AlertDialog.Builder(this)
-            .setTitle("Удалить модель?")
-            .setMessage("Файл Qwen будет удалён из памяти приложения. При необходимости его можно скачать снова.")
+            .setTitle("Удалить Qwen3.5?")
+            .setMessage("Файл Qwen3.5 будет удалён из памяти приложения. При необходимости его можно скачать снова.")
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Удалить") { _, _ ->
                 deleteButton.isEnabled = false
@@ -182,7 +182,7 @@ class ModelSettingsActivity : Activity() {
     private fun refreshState() {
         val present = manager.isModelDownloaded
         status.text = when {
-            modelLoaded -> "Qwen загружена в память телефона."
+            modelLoaded -> "Qwen3.5 загружена в память телефона."
             present -> "Модель скачана и проверена. Можно загрузить её в память."
             else -> "Модель ещё не скачана. Доступно: ${manager.availableBytes() / 1_000_000} МБ."
         }

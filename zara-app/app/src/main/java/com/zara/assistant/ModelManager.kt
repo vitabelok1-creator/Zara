@@ -14,15 +14,15 @@ import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 /**
- * Downloads and verifies the optional local Qwen model.
+ * Downloads and verifies the optional local Qwen3.5 model.
  * The model is kept in app-private storage and is never bundled into the APK.
  */
 class ModelManager(context: Context) {
     companion object {
-        const val MODEL_FILE_NAME = "Qwen3-1.7B-Q4_K_M.gguf"
-        const val MODEL_SIZE_BYTES = 1_280_000_000L
-        const val MODEL_SHA256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
-        const val MODEL_URL = "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
+        const val MODEL_FILE_NAME = "Qwen3.5-2B-Q4_K_M.gguf"
+        const val MODEL_SIZE_BYTES = 1_290_270_816L
+        const val MODEL_SHA256 = "84145cf143d4f815b440ca5b5c8751a53d65d5c0d1c92903010bd9ee7012f5b3"
+        const val MODEL_URL = "https://huggingface.co/PatrykT/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf"
         private const val MIN_FREE_BYTES = 1_600_000_000L
     }
 
@@ -31,7 +31,7 @@ class ModelManager(context: Context) {
     private val verifiedMarker: File get() = File(modelDirectory, "$MODEL_FILE_NAME.sha256")
     // Full SHA-256 is checked once at download time, not on every screen refresh.
     val isModelDownloaded: Boolean
-        get() = modelFile.isFile && modelFile.length() >= MODEL_SIZE_BYTES &&
+        get() = modelFile.isFile && modelFile.length() == MODEL_SIZE_BYTES &&
             verifiedMarker.isFile && verifiedMarker.readText().trim().equals(MODEL_SHA256, ignoreCase = true)
 
     fun availableBytes(): Long = StatFs(modelDirectory.absolutePath).availableBytes
@@ -44,25 +44,69 @@ class ModelManager(context: Context) {
             }
 
             val partial = File(modelDirectory, "$MODEL_FILE_NAME.part")
+            if (partial.length() > MODEL_SIZE_BYTES) partial.delete()
+            var offset = partial.length()
+
+            // A complete interrupted file can be verified without downloading it again.
+            if (offset == MODEL_SIZE_BYTES) {
+                val hash = sha256(partial)
+                if (hash.equals(MODEL_SHA256, ignoreCase = true)) {
+                    if (modelFile.exists()) modelFile.delete()
+                    if (!partial.renameTo(modelFile)) {
+                        throw IllegalStateException("Не удалось сохранить загруженную модель.")
+                    }
+                    verifiedMarker.writeText(MODEL_SHA256)
+                    return@withContext modelFile
+                }
+                partial.delete()
+                offset = 0L
+            }
+
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20_000
                     readTimeout = 60_000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "Zara-Android/1.1")
+                    setRequestProperty("User-Agent", "Zara-Android/1.4.0")
+                    if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
                 }
                 connection.connect()
                 val code = connection.responseCode
-                if (code !in 200..299) throw IllegalStateException("Сервер модели ответил: HTTP $code")
-                val total = connection.contentLengthLong.takeIf { it > 0 } ?: MODEL_SIZE_BYTES
-                if (total > availableBytes()) {
-                    throw IllegalStateException("Недостаточно места для загрузки модели.")
+                if (offset > 0L && code == HttpURLConnection.HTTP_OK) {
+                    // The server ignored Range: safely restart instead of appending duplicate bytes.
+                    offset = 0L
+                } else if (offset > 0L && code != HttpURLConnection.HTTP_PARTIAL) {
+                    throw IllegalStateException("Сервер не поддержал продолжение загрузки: HTTP $code")
+                } else if (offset == 0L && code !in 200..299) {
+                    throw IllegalStateException("Сервер модели ответил: HTTP $code")
                 }
 
-                var downloaded = 0L
+                if (code == HttpURLConnection.HTTP_PARTIAL) {
+                    val range = connection.getHeaderField("Content-Range").orEmpty()
+                    val match = Regex("^bytes (\\d+)-(\\d+)/(\\d+)$").find(range)
+                        ?: throw IllegalStateException("Сервер вернул некорректный диапазон загрузки.")
+                    val rangeStart = match.groupValues[1].toLong()
+                    val rangeEnd = match.groupValues[2].toLong()
+                    val rangeTotal = match.groupValues[3].toLong()
+                    if (rangeStart != offset || rangeTotal != MODEL_SIZE_BYTES || rangeEnd < rangeStart) {
+                        throw IllegalStateException("Диапазон загружаемой модели не совпадает с ожидаемым.")
+                    }
+                } else {
+                    val contentLength = connection.contentLengthLong
+                    if (contentLength > 0 && contentLength != MODEL_SIZE_BYTES) {
+                        throw IllegalStateException("Размер файла модели не совпадает с ожидаемым: $contentLength байт.")
+                    }
+                }
+
+                if (MODEL_SIZE_BYTES - offset > availableBytes()) {
+                    throw IllegalStateException("Недостаточно места для продолжения загрузки модели.")
+                }
+
+                var downloaded = offset
+                onProgress(downloaded, MODEL_SIZE_BYTES)
                 BufferedInputStream(connection.inputStream).use { input ->
-                    FileOutputStream(partial).use { output ->
+                    FileOutputStream(partial, offset > 0L).use { output ->
                         val buffer = ByteArray(1024 * 1024)
                         while (true) {
                             coroutineContext.ensureActive()
@@ -70,16 +114,21 @@ class ModelManager(context: Context) {
                             if (count < 0) break
                             output.write(buffer, 0, count)
                             downloaded += count
-                            onProgress(downloaded, total)
+                            onProgress(downloaded, MODEL_SIZE_BYTES)
+                            if (downloaded > MODEL_SIZE_BYTES) {
+                                throw IllegalStateException("Сервер передал слишком большой файл модели.")
+                            }
                         }
                         output.fd.sync()
                     }
                 }
-                if (downloaded < MODEL_SIZE_BYTES) {
-                    throw IllegalStateException("Загружен неполный файл модели: $downloaded байт.")
+                if (downloaded != MODEL_SIZE_BYTES) {
+                    throw IllegalStateException("Загрузка прервана: сохранено $downloaded из $MODEL_SIZE_BYTES байт. Повтори загрузку — она продолжится.")
                 }
+
                 val actualHash = sha256(partial)
                 if (!actualHash.equals(MODEL_SHA256, ignoreCase = true)) {
+                    partial.delete()
                     throw SecurityException("Контрольная сумма модели не совпала. Файл удалён.")
                 }
                 if (modelFile.exists() && !modelFile.delete()) {
@@ -90,9 +139,6 @@ class ModelManager(context: Context) {
                 }
                 verifiedMarker.writeText(MODEL_SHA256)
                 modelFile
-            } catch (error: Throwable) {
-                partial.delete()
-                throw error
             } finally {
                 connection?.disconnect()
             }

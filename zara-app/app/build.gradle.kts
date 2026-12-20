@@ -10,8 +10,8 @@ android {
         applicationId = "com.zara.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.3.9"
+        versionCode = 26
+        versionName = "1.4.0"
         // Target the arm64 Android phone and avoid packaging unused ABIs.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

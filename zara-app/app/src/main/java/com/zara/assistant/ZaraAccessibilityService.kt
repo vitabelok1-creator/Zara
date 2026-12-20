@@ -89,34 +89,60 @@ class ZaraAccessibilityService : AccessibilityService() {
 
     private fun clickFirstVideo(): Boolean {
         val root = rootInActiveWindow ?: return false
-        val excluded = setOf("home", "shorts", "subscriptions", "library", "search", "главная", "подписки", "вы", "назад")
-        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        val excluded = setOf(
+            "home", "shorts", "subscriptions", "library", "search", "главная",
+            "подписки", "вы", "назад", "поиск", "история", "скачанные"
+        )
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val maxClickableArea = screenWidth.toLong() * screenHeight.toLong() * 3L / 4L
+        data class VideoCandidate(val clickable: AccessibilityNodeInfo, val top: Int, val area: Long)
+        val candidates = mutableListOf<VideoCandidate>()
+
         fun collect(node: AccessibilityNodeInfo, depth: Int) {
-            if (depth > 12 || candidates.size > 80) return
-            val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
-            val normalized = label.lowercase()
-            val bounds = android.graphics.Rect()
-            node.getBoundsInScreen(bounds)
-            if (node.isVisibleToUser && label.length >= 12 && normalized !in excluded && bounds.top > 120) {
-                candidates.add(node)
+            if (depth > 12 || candidates.size >= 80) return
+            if (node.isVisibleToUser && !node.isPassword && !node.isEditable) {
+                val label = (node.text?.toString()
+                    ?: node.contentDescription?.toString()).orEmpty().trim()
+                val normalized = label.lowercase()
+                val looksLikeTitle = label.length >= 12 &&
+                    normalized !in excluded &&
+                    normalized !in setOf("реклама", "прямой эфир", "live", "воспроизвести")
+
+                if (looksLikeTitle) {
+                    var clickable: AccessibilityNodeInfo? = node
+                    var parentDepth = 0
+                    while (clickable != null && parentDepth < 6) {
+                        if (clickable.isVisibleToUser && clickable.isClickable && clickable.isEnabled) {
+                            val bounds = android.graphics.Rect()
+                            clickable.getBoundsInScreen(bounds)
+                            val width = bounds.width().coerceAtLeast(0)
+                            val height = bounds.height().coerceAtLeast(0)
+                            val area = width.toLong() * height.toLong()
+                            // Ignore full-screen containers and tiny controls; the target should
+                            // be a real result card or its title/thumb, not the page itself.
+                            if (bounds.top > 120 && width > 0 && height > 0 &&
+                                area in 1L..maxClickableArea) {
+                                candidates.add(VideoCandidate(clickable, bounds.top, area))
+                            }
+                            break
+                        }
+                        clickable = clickable.parent
+                        parentDepth++
+                    }
+                }
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { collect(it, depth + 1) }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { collect(it, depth + 1) }
+                if (candidates.size >= 80) break
+            }
         }
+
         collect(root, 0)
-        val first = candidates.minByOrNull { node ->
-            val bounds = android.graphics.Rect()
-            node.getBoundsInScreen(bounds)
-            bounds.top
-        } ?: return false
-        var candidate: AccessibilityNodeInfo? = first
-        var depth = 0
-        while (candidate != null && depth < 6) {
-            if (candidate.isClickable && candidate.isEnabled &&
-                candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-            candidate = candidate.parent
-            depth++
-        }
-        return false
+        val first = candidates.minWithOrNull(
+            compareBy<VideoCandidate> { it.top }.thenBy { it.area }
+        ) ?: return false
+        return first.clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun pressImeEnter(): Boolean {
