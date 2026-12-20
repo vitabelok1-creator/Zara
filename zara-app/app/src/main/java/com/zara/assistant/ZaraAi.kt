@@ -259,11 +259,13 @@ object ZaraAi {
         if (steps.any { it.action == "open_first_video" } && !explicitlyRequestsVideoOpen &&
             !request.contains("открой первое") && !request.contains("открой ролик")) return null
 
-        // Enter is only valid after Zara has explicitly entered a query or text.
+        // Enter is only valid after Zara has typed into a focused input field.
+        // Search actions already submit their query themselves; allowing Enter after them
+        // can accidentally activate an unrelated control on the newly opened results screen.
         val enterIndex = steps.indexOfFirst { it.action == "press_enter" }
         if (enterIndex >= 0 && (enterIndex == 0 ||
-                steps.take(enterIndex).none { it.action == "type_text" || it.action == "youtube_search" ||
-                    it.action == "youtube_latest_search" || it.action == "web_search" })) return null
+                steps.take(enterIndex).none { it.action == "type_text" })) return null
+        if (enterIndex >= 0 && steps.take(enterIndex).lastOrNull()?.action != "type_text") return null
 
         // PiP must follow an actual video-opening step, not merely opening YouTube.
         val pipIndex = steps.indexOfFirst { it.action == "home_for_pip" }
