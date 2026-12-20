@@ -827,8 +827,7 @@ class HomeActivity : Activity() {
                     "media_next" -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
                     "media_previous" -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                     "brightness_panel" -> {
-                        val panel = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_BRIGHTNESS else Settings.ACTION_DISPLAY_SETTINGS
-                        startActivity(Intent(panel))
+                        startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
                         true
                     }
                     "torch_on" -> setTorch(true)
@@ -838,8 +837,7 @@ class HomeActivity : Activity() {
                         startActivity(Intent(action)); true
                     }
                     "bluetooth_panel" -> {
-                        val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_BLUETOOTH else Settings.ACTION_BLUETOOTH_SETTINGS
-                        startActivity(Intent(action)); true
+                        startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); true
                     }
                     "dial_number" -> {
                         startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(step.value))))
