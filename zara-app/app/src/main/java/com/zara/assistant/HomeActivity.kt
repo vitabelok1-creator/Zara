@@ -414,7 +414,7 @@ class HomeActivity : Activity() {
             progress = ((ZaraSpeech.speed(this@HomeActivity) - 0.65f) / 0.85f * max).toInt().coerceIn(0, max)
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
-                    val rate = 0.65f + value / 100f * 0.85f
+                    val rate = 0.65f + value.toFloat() / bar!!.max.coerceAtLeast(1) * 0.85f
                     ZaraSpeech.setSpeed(this@HomeActivity, rate)
                     speedLabel.text = "Скорость речи: %.2f".format(Locale.US, rate)
                 }
@@ -434,7 +434,7 @@ class HomeActivity : Activity() {
             progress = ((ZaraSpeech.pitch(this@HomeActivity) - 0.7f) / 0.7f * max).toInt().coerceIn(0, max)
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
-                    val tone = 0.7f + value / 100f * 0.7f
+                    val tone = 0.7f + value.toFloat() / bar!!.max.coerceAtLeast(1) * 0.7f
                     ZaraSpeech.setPitch(this@HomeActivity, tone)
                     pitchLabel.text = "Высота голоса: %.2f".format(Locale.US, tone)
                 }
@@ -781,7 +781,7 @@ class HomeActivity : Activity() {
                     "open_app" -> launchAppByName(step.value)
                     "open_settings" -> { startActivity(Intent(Settings.ACTION_SETTINGS)); true }
                     "set_timer" -> {
-                        val seconds = step.value.toIntOrNull()?.takeIf { it in 1..86400 } ?: return false
+                        val seconds = step.value.toIntOrNull()?.takeIf { it in 1..86400 } ?: throw IllegalArgumentException("Некорректная длительность таймера")
                         startActivity(Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
                             .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
                             .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "Zara")
@@ -790,8 +790,8 @@ class HomeActivity : Activity() {
                     }
                     "set_alarm" -> {
                         val parts = step.value.split(":")
-                        val hour = parts.getOrNull(0)?.toIntOrNull() ?: return false
-                        val minute = parts.getOrNull(1)?.toIntOrNull() ?: return false
+                        val hour = parts.getOrNull(0)?.toIntOrNull() ?: throw IllegalArgumentException("Некорректный час будильника")
+                        val minute = parts.getOrNull(1)?.toIntOrNull() ?: throw IllegalArgumentException("Некорректная минута будильника")
                         if (hour !in 0..23 || minute !in 0..59) return false
                         startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
                             .putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
