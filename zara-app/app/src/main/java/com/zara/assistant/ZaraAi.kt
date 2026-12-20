@@ -171,7 +171,8 @@ object ZaraAi {
                 "youtube_latest_search", "web_search", "tap_text", "type_text", "press_enter", "wait_for_text",
                 "open_first_video", "home_for_pip", "scroll_down", "scroll_up", "back", "home",
                 "set_timer", "set_alarm", "volume_up", "volume_down", "brightness_panel",
-                "torch_on", "torch_off", "wifi_panel", "bluetooth_panel", "dial_number", "draft_message"
+                "torch_on", "torch_off", "wifi_panel", "bluetooth_panel", "dial_number", "draft_message",
+                "media_play", "media_pause", "media_toggle", "media_next", "media_previous"
             )
             val parsed = mutableListOf<CommandStep>()
             for (index in 0 until minOf(steps.length(), 7)) {
@@ -229,6 +230,16 @@ object ZaraAi {
                 listOf(CommandStep("volume_down", ""))
             normalized in setOf("ярче", "увеличь яркость", "настрой яркость", "изменить яркость") ->
                 listOf(CommandStep("brightness_panel", ""))
+            normalized in setOf("пауза", "поставь музыку на паузу", "останови музыку", "пауза музыки") ->
+                listOf(CommandStep("media_pause", ""))
+            normalized in setOf("продолжи музыку", "возобнови музыку", "включи воспроизведение") ->
+                listOf(CommandStep("media_play", ""))
+            normalized in setOf("воспроизведение", "играй", "плей", "плей пауза") ->
+                listOf(CommandStep("media_toggle", ""))
+            normalized in setOf("следующий трек", "следующая песня", "переключи трек") ->
+                listOf(CommandStep("media_next", ""))
+            normalized in setOf("предыдущий трек", "предыдущая песня", "верни предыдущий трек") ->
+                listOf(CommandStep("media_previous", ""))
             normalized in setOf("включи фонарик", "включи вспышку", "фонарик включи") ->
                 listOf(CommandStep("torch_on", ""))
             normalized in setOf("выключи фонарик", "выключи вспышку", "фонарик выключи") ->
@@ -244,7 +255,7 @@ object ZaraAi {
                 if (!number.isNullOrBlank() && number.count { it.isDigit() } >= 5) {
                     listOf(CommandStep("dial_number", number))
                 } else {
-                    val draft = Regex("^(?:подготовь сообщение|создай черновик сообщения|напиши сообщение) (.+)$")
+                    val draft = Regex("(?iu)^(?:подготовь сообщение|создай черновик сообщения|напиши сообщение) (.+)$")
                         .find(command.trim())?.groupValues?.getOrNull(1)?.trim()
                     if (!draft.isNullOrBlank()) listOf(CommandStep("draft_message", draft.take(500))) else null
                 }
