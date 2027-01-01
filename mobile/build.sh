@@ -1,23 +1,39 @@
 #!/bin/bash
-set -eu
-S=${SDK:-$PWD/../../sdk}
-B=$S/android-15
-A=$S/android-35/android.jar
+set -euo pipefail
+S=$(realpath "${SDK:-$PWD/../../sdk}")
+B="$S/android-15"
+A="$S/android-35/android.jar"
 O=$(mktemp -d "$S/out.XXXXXXXX")
-V=$S/vosk-android-0.3.75
-J=$S/jna-5.18.1
-mkdir -p $O/{classes,assets,lib/${ABI:-arm64-v8a}}
-java -jar $S/ecj.jar -nowarn -1.8 -bootclasspath "$A:$B/core-lambda-stubs.jar" -proc:none  -cp "$A:$V/classes.jar:$J/classes.jar" -d $O/classes src/*.java
-$B/aapt2 compile --dir res -o $O/res.zip
-$B/aapt2 link -I "$A" --manifest AndroidManifest.xml -o $O/raw.apk $O/res.zip
-cp $V/jni/${ABI:-arm64-v8a}/* $J/jni/${ABI:-arm64-v8a}/* $O/lib/${ABI:-arm64-v8a}/
-cp "${SERVER:-$S/build-${ABI:-arm64-v8a}/bin/llama-server}" $O/lib/${ABI:-arm64-v8a}/libllama_server.so
-cd $O
-cp "$OLDPWD"/licenses/*.txt assets/
-cp $S/ru.zip assets/
-java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 30 --lib "$A" --output . classes/ru/zara/local/*.class $V/classes.jar $J/classes.jar
-zip -q -0 raw.apk classes.dex assets/* lib/*/*
-$B/zipalign -f 4 raw.apk aligned.apk
-$B/apksigner sign --ks $S/../mobile.p12 --ks-pass file:$S/../signpass --out Zara.apk aligned.apk
-$B/apksigner verify --verbose --print-certs Zara.apk
-cp Zara.apk "$S/Zara-${ABI:-arm64-v8a}.apk"
+V="$S/vosk-android-0.3.75"
+J="$S/jna-5.18.1"
+ABI=${ABI:-arm64-v8a}
+case $ABI in
+  arm64-v8a|x86_64) targets=("$ABI");;
+  universal) targets=(arm64-v8a x86_64);;
+  *) echo "Unsupported ABI" >&2;exit 2;;
+esac
+mkdir -p "$O/classes" "$O/assets"
+java -jar "$S/ecj.jar" -nowarn -1.8 -bootclasspath "$A:$B/core-lambda-stubs.jar" -proc:none -cp "$A:$V/classes.jar:$J/classes.jar" -d "$O/classes" src/*.java
+"$B/aapt2" compile --dir res -o "$O/res.zip"
+"$B/aapt2" link -I "$A" --manifest AndroidManifest.xml -o "$O/raw.apk" "$O/res.zip"
+for arch in "${targets[@]}";do
+  mkdir -p "$O/lib/$arch"
+  cp "$V/jni/$arch/libvosk.so" "$J/jni/$arch/libjnidispatch.so" "$O/lib/$arch/"
+  cp "$S/build-$arch/bin/llama-server" "$O/lib/$arch/libllama_server.so"
+done
+cp licenses/*.txt "$S/ru.zip" "$O/assets/"
+cd "$O"
+java -cp "$S/r8.jar" com.android.tools.r8.D8 --min-api 30 --lib "$A" --output . classes/ru/zara/local/*.class "$V/classes.jar" "$J/classes.jar"
+zip -q -X -0 raw.apk classes.dex assets/ru.zip
+# The PIE server must run from nativeLibraryDir. The manifest requests extraction.
+zip -q -X -9 raw.apk assets/*.txt lib/*/*.so
+"$B/zipalign" -P 16 -f 4 raw.apk aligned.apk
+"$B/apksigner" sign --ks "${ZARA_KEYSTORE:-$S/../signing/zara.p12}" \
+  --ks-pass "file:${ZARA_PASSWORD_FILE:-$S/../signing/password}" \
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+  --v4-signing-enabled false --out Zara.apk aligned.apk
+"$B/zipalign" -c -P 16 4 Zara.apk
+"$B/apksigner" verify --verbose --print-certs Zara.apk
+# Force verification of older signatures too, without changing the manifest minSdk.
+"$B/apksigner" verify --min-sdk-version 23 --verbose Zara.apk
+cp Zara.apk "$S/Zara-$ABI.apk"
