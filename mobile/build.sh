@@ -19,12 +19,13 @@ java -jar "$S/ecj.jar" -nowarn -1.8 -bootclasspath "$A:$B/core-lambda-stubs.jar"
 for arch in "${targets[@]}";do
   mkdir -p "$O/lib/$arch"
   cp "$V/jni/$arch/libvosk.so" "$J/jni/$arch/libjnidispatch.so" "$O/lib/$arch/"
+  cp "$S/elena-$arch" "$O/lib/$arch/libelena.so"
   cp "$S/build-$arch/bin/llama-server" "$O/lib/$arch/libllama_server.so"
 done
-cp licenses/*.txt "$S/ru.zip" "$O/assets/"
+cp "$S/elena.zip" licenses/*.txt "$S/ru.zip" "$O/assets/"
 cd "$O"
 java -cp "$S/r8.jar" com.android.tools.r8.D8 --min-api 30 --lib "$A" --output . classes/ru/zara/local/*.class "$V/classes.jar" "$J/classes.jar"
-zip -q -X -0 raw.apk classes.dex assets/ru.zip
+zip -q -X -0 raw.apk classes.dex assets/ru.zip assets/elena.zip
 # The PIE server must run from nativeLibraryDir. The manifest requests extraction.
 zip -q -X -9 raw.apk assets/*.txt lib/*/*.so
 "$B/zipalign" -P 16 -f 4 raw.apk aligned.apk

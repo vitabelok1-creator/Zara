@@ -14,6 +14,21 @@ public class Listen extends Service {
   static volatile String status = "";
   static volatile boolean mute;
   static volatile String pending;
+  static volatile long pendingTime;
+
+  void deliver(String q) {
+    Main target = Main.active;
+    if (stop || target == null) return;
+    long stamp = SystemClock.elapsedRealtime();
+    new Handler(Looper.getMainLooper())
+        .post(
+            () -> {
+              if (target != Main.active || Chat.busy || stop) return;
+              pendingTime = stamp;
+              pending = q;
+            });
+  }
+
   volatile boolean stop, once;
 
   Handler ui = new Handler(Looper.getMainLooper());
@@ -96,6 +111,7 @@ public class Listen extends Service {
 
   public void onDestroy() {
     stop = true;
+    if (!once && live == this) Speech.stop();
     if (live == this) {
       live = null;
       if (!status.startsWith("Не удалось")) status = "";
@@ -194,7 +210,7 @@ public class Listen extends Service {
               show("Слушаю…");
               rec.reset();
               wake.reset();
-              Speech.say(this, "Слушаю");
+              getSystemService(AudioManager.class).playSoundEffect(0);
               continue;
             }
           }
@@ -215,12 +231,12 @@ public class Listen extends Service {
           armed = 0;
           wake.reset();
           if (once) {
-            pending = q;
+            deliver(q);
             return;
           }
           if (manual) {
             manual = false;
-            pending = q;
+            deliver(q);
             show("Скажите «Зара»");
             continue;
           }
@@ -236,10 +252,11 @@ public class Listen extends Service {
   void ask(String q) {
     if (stop || Chat.busy || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())
       return;
+    long ticket = Speech.begin(true);
     String fast = Chat.quick(this, q);
     if (fast == null && !Fetch.model(this).exists()) {
       show("Нужна модель");
-      Speech.say(this, "Сначала скачайте модель в настройках");
+      Speech.answer(this, ticket, "Сначала скачайте модель в настройках", -1);
       return;
     }
     Brain.cancel = false;
@@ -249,7 +266,20 @@ public class Listen extends Service {
     new Thread(
             () -> {
               try {
-                String answer = fast == null ? Brain.answer(this, a) : fast;
+                String answer =
+                    fast == null
+                        ? Brain.answer(
+                            this,
+                            a,
+                            value ->
+                                ui.post(
+                                    () -> {
+                                      if (!stop
+                                          && !getSystemService(android.app.KeyguardManager.class)
+                                              .isKeyguardLocked())
+                                        Speech.update(ticket, value, a.length(), false);
+                                    }))
+                        : fast;
                 ui.post(
                     () -> {
                       Chat.busy = false;
@@ -258,7 +288,7 @@ public class Listen extends Service {
                       if (!stop) {
                         show("Скажите «Зара»");
                         if (!getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())
-                          Speech.say(this, answer);
+                          Speech.answer(this, ticket, answer, a.length() - 1);
                       }
                     });
               } catch (Exception e) {
@@ -266,6 +296,7 @@ public class Listen extends Service {
                 ui.post(
                     () -> {
                       Chat.busy = false;
+                      Speech.cancel(ticket);
                       if (!stop) show("Повторите вопрос");
                     });
               }

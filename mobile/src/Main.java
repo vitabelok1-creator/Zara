@@ -13,6 +13,11 @@ import java.util.*;
 import org.json.*;
 
 public class Main extends Activity {
+  FrameLayout frame;
+  Drawer drawer;
+  boolean reload;
+  TextView stopAudio;
+  final Map<Integer, TextView> playback = new HashMap<>();
   LinearLayout root, body, items;
   ScrollView scroll;
   TextView info;
@@ -21,7 +26,7 @@ public class Main extends Activity {
   JSONArray history;
 
   boolean visible;
-  static Main active;
+  static volatile Main active;
   int page;
   TextView liveText, send;
   static boolean chatRequest;
@@ -99,7 +104,9 @@ public class Main extends Activity {
           v.setPadding(a.left + dp(12), a.top, a.right + dp(12), a.bottom);
           return i;
         });
-    setContentView(root);
+    frame = new FrameLayout(this);
+    frame.addView(root, -1, -1);
+    setContentView(frame);
     LinearLayout bar = box(0);
     root.addView(bar, -1, -2);
     TextView menu = button("☰", () -> menu());
@@ -127,28 +134,49 @@ public class Main extends Activity {
   }
 
   void menu() {
-    new AlertDialog.Builder(this)
-        .setItems(
-            new String[] {"Чат", "Управление", "Настройки", "Очистить диалог"},
-            (d, i) -> {
-              if (i < 3) page(i);
-              else if (!Chat.busy)
-                new AlertDialog.Builder(this)
-                    .setMessage("Удалить историю с телефона?")
-                    .setPositiveButton(
-                        "Удалить",
-                        (x, y) -> {
-                          history = new JSONArray();
-                          save();
-                          page(0);
-                        })
-                    .setNegativeButton("Отмена", null)
-                    .show();
-            })
-        .show();
+    if (drawer == null) {
+      drawer = new Drawer(this);
+      drawer.open();
+    }
   }
 
+  void exportChats() {
+    Intent i =
+        new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .setType("application/json")
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_TITLE, "Zara.json");
+    try {
+      startActivityForResult(i, 90);
+    } catch (ActivityNotFoundException e) {
+      toast("Нет приложения для сохранения");
+    }
+  }
+
+  protected void onActivityResult(int code, int result, Intent data) {
+    super.onActivityResult(code, result, data);
+    if (code != 90 || result != RESULT_OK || data == null || data.getData() == null) return;
+    String json = "[" + Chat.read(this) + "," + prefs.getString("archive", "[]") + "]";
+    new Thread(
+            () -> {
+              try (java.io.OutputStream out =
+                  getContentResolver().openOutputStream(data.getData(), "wt")) {
+                out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+              } catch (Exception e) {
+                h.post(() -> toast("Не удалось сохранить историю"));
+                return;
+              }
+              h.post(() -> toast("История сохранена"));
+            })
+        .start();
+  }
+
+  boolean voicePage;
+
   void page(int n) {
+    boolean openVoice = n == 2 && voicePage;
+    voicePage = false;
+    if (n != page) Speech.stop();
     downloading = Fetch.running;
     installed = Fetch.model(this).exists();
     listening = Listen.live != null;
@@ -175,6 +203,9 @@ public class Main extends Activity {
           if (Listen.live != null) listen(false);
         });
     body.addView(info, -1, -2);
+    stopAudio = button("■   Остановить озвучку", Speech::stop);
+    stopAudio.setVisibility(View.GONE);
+    body.addView(stopAudio, -1, -2);
     if (n == 2) {
       items.addView(label("Настройки", 24, -1));
       items.addView(
@@ -183,7 +214,7 @@ public class Main extends Activity {
                   + "Загрузка с Hugging Face один раз. После этого чат работает без сети.",
               15,
               0xffcccccc));
-      if (!Speech.ready)
+      if (!Speech.ready && !Speech.local())
         items.addView(
             label(
                 "Нет офлайн-голоса. Установите русскую речь в настройках синтеза Android.",
@@ -227,29 +258,73 @@ public class Main extends Activity {
       items.addView(
           label(
               "Речь распознаётся на телефоне. Скажите «Зара», дождитесь отклика и задайте вопрос."
-                  + " Ответ сохранится в чате. Для озвучивания нужен офлайн-голос Android.",
+                  + " Ответ сохранится в чате. Голос Елены встроен.",
               14,
               0xffbbbbbb));
+      TextView speechTitle = label("Голос Зары", 20, -1);
+      items.addView(speechTitle);
+      if (openVoice)
+        scroll.post(
+            () -> {
+              if (page == 2) scroll.scrollTo(0, speechTitle.getTop());
+            });
       add(
-          "Озвучивать ответы • " + (sound() ? "да" : "нет"),
+          "Голосом на голосовой запрос • " + (sound() ? "да" : "нет"),
           () -> {
             prefs.edit().putBoolean("sound", !sound()).apply();
-            if (!sound()) Speech.stop();
+            Speech.stop();
+            voicePage = true;
             page(2);
           });
-      if (Speech.ready) {
+      items.addView(
+          label(
+              "Текстовые ответы всегда без звука. Нажмите «Слушать» под ответом. Другие голоса"
+                  + " зависят от синтезатора Android.",
+              14,
+              0xffbbbbbb));
+      {
+        add(
+            "Темп • " + (prefs.getInt("pace", 97)) + " %",
+            () ->
+                new AlertDialog.Builder(this)
+                    .setTitle("Скорость речи")
+                    .setItems(
+                        new String[] {
+                          "Спокойно · 85 %", "Мягко · 97 %", "Обычно · 100 %", "Быстрее · 110 %"
+                        },
+                        (d, k) -> {
+                          Speech.stop();
+                          prefs.edit().putInt("pace", new int[] {85, 97, 100, 110}[k]).apply();
+                          Speech.tune(this);
+                          voicePage = true;
+                          page(2);
+                          Speech.speak("Привет! Я Зара. Так звучит мой голос.");
+                        })
+                    .show());
+        items.addView(
+            label(
+                "Выбран голос • "
+                    + (Speech.local() ? "Елена · RHVoice" : prefs.getString("voice", "Android")),
+                14,
+                accent));
         add("Проверить голос Зары", () -> Speech.speak("Привет! Я Зара. Я рядом и готова помочь."));
         add(
             "Голоса без интернета",
             () -> {
-              String[] choices = new String[Speech.voices.size()];
-              for (int v = 0; v < choices.length; v++) choices[v] = Speech.voices.get(v).getName();
+              String[] choices = new String[Speech.voices.size() + 1];
+              choices[0] = "Елена · встроенный голос";
+              for (int v = 0; v < Speech.voices.size(); v++)
+                choices[v + 1] = Speech.voices.get(v).getName();
               new AlertDialog.Builder(this)
                   .setTitle("Русский голос")
                   .setItems(
                       choices,
                       (d, index) -> {
-                        Speech.select(this, index);
+                        Speech.stop();
+                        prefs.edit().putBoolean("elena", index == 0).apply();
+                        if (index > 0) Speech.select(this, index - 1);
+                        voicePage = true;
+                        page(2);
                         Speech.speak("Привет! Так звучит мой голос.");
                       })
                   .show();
@@ -257,7 +332,42 @@ public class Main extends Activity {
       }
       add(
           "Настройки синтеза Android",
-          () -> launch(new Intent("com.android.settings.TTS_SETTINGS")));
+          () -> {
+            reload = true;
+            launch(new Intent("com.android.settings.TTS_SETTINGS"));
+          });
+      items.addView(
+          label(
+              "Елена • RHVoice, GPLv3. Синтез работает на телефоне без загрузки и интернета.",
+              14,
+              0xffbbbbbb));
+      add(
+          "Сохранить историю в файл",
+          () ->
+              new AlertDialog.Builder(this)
+                  .setMessage("Все чаты сохранятся открытым текстом в JSON. Выберите личную папку.")
+                  .setPositiveButton("Выбрать папку", (d, i) -> exportChats())
+                  .setNegativeButton("Отмена", null)
+                  .show());
+      add(
+          "Очистить все чаты",
+          () ->
+              new AlertDialog.Builder(this)
+                  .setMessage("Удалить текущую и сохранённые беседы?")
+                  .setPositiveButton(
+                      "Удалить",
+                      (d, i) -> {
+                        if (Chat.busy) {
+                          toast("Дождитесь ответа");
+                          return;
+                        }
+                        Speech.stop();
+                        prefs.edit().remove("archive").remove("history").apply();
+                        history = new JSONArray();
+                        page(0);
+                      })
+                  .setNegativeButton("Отмена", null)
+                  .show());
       return;
     }
     if (n == 0) render();
@@ -301,10 +411,11 @@ public class Main extends Activity {
             "↑",
             () -> {
               if (page == 0 && chatRequest) {
+                Speech.stop();
                 Brain.interrupt();
                 return;
               }
-              submit(input.getText().toString());
+              submit(input.getText().toString(), false);
             });
     send.setTextColor(accent);
     send.setTextSize(23);
@@ -325,6 +436,7 @@ public class Main extends Activity {
 
   void render() {
     if (page != 0) return;
+    playback.clear();
     items.removeAllViews();
     items.setGravity(history.length() == 0 ? 17 : 49);
     if (history.length() == 0) {
@@ -346,6 +458,32 @@ public class Main extends Activity {
         p.leftMargin = dp(36);
       }
       items.addView(t, p);
+      if (j % 2 == 1) {
+        int index = j;
+        TextView audio =
+            button(
+                "▷  Слушать",
+                () -> {
+                  if (Speech.playing == index) {
+                    Speech.stop();
+                    return;
+                  }
+                  if (!Speech.ready && !Speech.local()) {
+                    voicePage = true;
+                    toast("Выберите русский офлайн-голос");
+                    page(2);
+                    return;
+                  }
+                  Speech.speak(t.getText().toString(), index);
+                });
+        playback.put(index, audio);
+        audio.setTextSize(13);
+        audio.setTextColor(0xffbdbdc7);
+        audio.setBackground(null);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
+        ap.gravity = Gravity.START;
+        items.addView(audio, ap);
+      }
     }
     liveText = label(partial, 16, -1);
     liveText.setGravity(Gravity.START);
@@ -362,9 +500,11 @@ public class Main extends Activity {
     prefs.edit().putString("history", history.toString()).apply();
   }
 
-  void submit(String raw) {
+  void submit(String raw, boolean voice) {
     String t = raw.trim();
     if (t.isEmpty()) return;
+    long ticket = Speech.begin(voice);
+    Listen.pending = null;
     if (page == 1) {
       command(t);
       return;
@@ -388,8 +528,9 @@ public class Main extends Activity {
     Chat.busy = true;
     history.put(Chat.msg("user", t));
     render();
+    Brain.cancel = false;
     if (fast != null) {
-      reply(fast);
+      reply(fast, ticket);
       return;
     }
     Brain.cancel = false;
@@ -397,12 +538,25 @@ public class Main extends Activity {
     new Thread(
             () -> {
               try {
-                String a = Brain.answer(this, history, value -> partial = value);
-                h.post(() -> reply(a));
+                String a =
+                    Brain.answer(
+                        this,
+                        history,
+                        value -> {
+                          partial = value;
+                          if (voice)
+                            h.post(
+                                () -> {
+                                  if (visible && page == 0 && !Brain.cancel)
+                                    Speech.update(ticket, value, history.length(), false);
+                                });
+                        });
+                h.post(() -> reply(a, ticket));
               } catch (Exception e) {
                 Brain.close();
                 h.post(
                     () -> {
+                      Speech.cancel(ticket);
                       history.remove(history.length() - 1);
                       partial = "";
                       Chat.busy = false;
@@ -421,7 +575,7 @@ public class Main extends Activity {
         .start();
   }
 
-  void reply(String a) {
+  void reply(String a, long ticket) {
     chatRequest = false;
     partial = "";
     Chat.busy = false;
@@ -433,7 +587,7 @@ public class Main extends Activity {
     save();
     render();
     if (active != null && active != this) active.refresh();
-    if (visible) Speech.say(this, a);
+    if (visible && page == 0 && !Brain.cancel) Speech.answer(this, ticket, a, history.length() - 1);
   }
 
   void launch(Intent i) {
@@ -563,6 +717,8 @@ public class Main extends Activity {
   }
 
   void listen(boolean once) {
+    Speech.stop();
+    Listen.pending = null;
     Intent i = new Intent(this, Listen.class);
     if (!once && Listen.live != null) {
       stopService(i);
@@ -590,8 +746,7 @@ public class Main extends Activity {
       Listen.live.manual();
       return;
     }
-    if (Speech.engine != null) Speech.stop();
-    Listen.mute = false;
+
     try {
       startForegroundService(i.putExtra("once", once));
     } catch (RuntimeException restricted) {
@@ -603,6 +758,12 @@ public class Main extends Activity {
       new Runnable() {
         public void run() {
           if (!visible) return;
+          stopAudio.setVisibility(!Speech.audible() ? View.GONE : View.VISIBLE);
+          if (page == 0)
+            for (Map.Entry<Integer, TextView> e : playback.entrySet()) {
+              String label = e.getKey() == Speech.playing ? "■  Стоп" : "▷  Слушать";
+              if (!label.contentEquals(e.getValue().getText())) e.getValue().setText(label);
+            }
           if (page == 0 && send != null) {
             String expected = chatRequest ? "■" : "↑";
             if (!expected.contentEquals(send.getText())) {
@@ -623,7 +784,10 @@ public class Main extends Activity {
                   && (downloading != Fetch.running
                       || listening != (Listen.live != null)
                       || tts != Speech.ready))
-              || installed != Fetch.model(Main.this).exists()) page(page);
+              || installed != Fetch.model(Main.this).exists()) {
+            if (page == 2 && tts != Speech.ready) voicePage = true;
+            page(page);
+          }
           String s =
               Chat.busy
                   ? (partial.isEmpty() ? "Зара думает…" : "")
@@ -633,6 +797,9 @@ public class Main extends Activity {
           if (Listen.live != null) s = (s.isEmpty() ? "Микрофон включён" : s) + "  •  Выключить";
           info.setText(s);
           info.setVisibility(s.isEmpty() ? 8 : 0);
+          if (Listen.pending != null
+              && (Chat.busy || SystemClock.elapsedRealtime() - Listen.pendingTime > 2500))
+            Listen.pending = null;
           if (!Chat.busy && Listen.pending != null) {
             String q = Listen.pending;
             Listen.pending = null;
@@ -641,7 +808,7 @@ public class Main extends Activity {
               input.setText(q);
               input.setSelection(input.length());
               toast("Проверьте команду и нажмите стрелку.");
-            } else submit(q);
+            } else submit(q, true);
           }
           h.postDelayed(this, 350);
         }
@@ -650,7 +817,14 @@ public class Main extends Activity {
   protected void onResume() {
     super.onResume();
     active = this;
-    if (!Speech.ready) Speech.refresh(this);
+    if (reload) {
+      reload = false;
+      Speech.restart(this);
+      if (page == 2) {
+        voicePage = true;
+        page(2);
+      }
+    } else if (!Speech.ready) Speech.refresh(this);
     visible = true;
     if (!Chat.busy) refresh();
     h.post(tick);
@@ -659,13 +833,16 @@ public class Main extends Activity {
   protected void onPause() {
     active = null;
     visible = false;
+    Speech.stop();
+    Listen.pending = null;
     if (Listen.live != null && Listen.live.once) stopService(new Intent(this, Listen.class));
     h.removeCallbacks(tick);
     super.onPause();
   }
 
   public void onBackPressed() {
-    if (page != 0) page(0);
+    if (drawer != null) drawer.close(null);
+    else if (page != 0) page(0);
     else super.onBackPressed();
   }
 

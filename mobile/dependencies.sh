@@ -40,3 +40,4 @@ cmake -S llama.cpp-b12099 -B build-$abi -G Ninja \
  -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF
 cmake --build build-$abi --target llama-server -j4
+cd "$OLDPWD" && bash elena/prepare.sh

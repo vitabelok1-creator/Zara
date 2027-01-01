@@ -27,7 +27,7 @@ def signatures(file):
 
 cert = signatures(apk)
 badging = invoke('aapt', 'dump', 'badging', apk)
-for line in ("package: name='ru.zara.mobile' versionCode='6'", "sdkVersion:'30'", "targetSdkVersion:'35'",
+for line in ("package: name='ru.zara.mobile' versionCode='7'", "sdkVersion:'30'", "targetSdkVersion:'35'",
              "launchable-activity: name='ru.zara.local.Main'", "application-label:'Зара 1.2'"):
     assert line in badging, line
 manifest = invoke('aapt','dump','xmltree',apk,'AndroidManifest.xml')
