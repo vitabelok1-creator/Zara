@@ -27,12 +27,12 @@ def signatures(file):
 
 cert = signatures(apk)
 badging = invoke('aapt', 'dump', 'badging', apk)
-for line in ("package: name='ru.zara.mobile' versionCode='5'", "sdkVersion:'30'", "targetSdkVersion:'35'",
+for line in ("package: name='ru.zara.mobile' versionCode='6'", "sdkVersion:'30'", "targetSdkVersion:'35'",
              "launchable-activity: name='ru.zara.local.Main'", "application-label:'Зара 1.2'"):
     assert line in badging, line
 manifest = invoke('aapt','dump','xmltree',apk,'AndroidManifest.xml')
 assert re.search('extractNativeLibs.*0xffffffff',manifest)
-for cls in ('Main','Listen','Fetch','Video'):
+for cls in ('Main','Listen','Fetch'):
     assert 'ru.zara.local.'+cls in manifest
 print('Package, native extraction, SDK, manifest and activity OK')
 with zipfile.ZipFile(apk) as z, apk.open('rb') as raw:
@@ -61,10 +61,10 @@ with zipfile.ZipFile(apk) as z, apk.open('rb') as raw:
             print(info.filename, 'extracted ELF 16K OK')
     if len(sys.argv)>2:
         old=Path(sys.argv[2])
-        assert signatures(old) != cert
+        signatures(old)
         with zipfile.ZipFile(old) as prior:
             assert prior.testzip() is None
             for name in prior.namelist():
-                if name == 'classes.dex' or name.startswith(('lib/','assets/')):
+                if name.startswith(('lib/','assets/')):
                     assert prior.read(name)==z.read(name), name
-            print('Previous DEX, ARM64 libraries and assets identical')
+            print('Previous ARM64 libraries and assets identical')

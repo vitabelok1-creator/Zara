@@ -23,9 +23,21 @@ public class Fetch extends Service {
 
   static Notification note(Service s, String text) {
     NotificationManager n = s.getSystemService(NotificationManager.class);
+    boolean voice = s instanceof Listen;
+    String channel = voice ? "voice" : "local";
     n.createNotificationChannel(
-        new NotificationChannel("local", "Зара", NotificationManager.IMPORTANCE_LOW));
-    return new Notification.Builder(s, "local")
+        new NotificationChannel(
+            channel,
+            voice ? "Микрофон Зары" : "Загрузка модели",
+            NotificationManager.IMPORTANCE_LOW));
+    Notification.Builder builder = new Notification.Builder(s, channel);
+    if (voice && Build.VERSION.SDK_INT >= 31)
+      builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+    if (voice)
+      builder.setDeleteIntent(
+          PendingIntent.getService(
+              s, 3, new Intent(s, Listen.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE));
+    return builder
         .setSmallIcon(s.getApplicationInfo().icon)
         .setContentTitle(text)
         .setContentIntent(

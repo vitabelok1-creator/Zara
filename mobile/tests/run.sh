@@ -5,3 +5,5 @@ java -jar $S/ecj.jar -1.8 -bootclasspath $S/android-35/android.jar:$S/android-15
 java -ea -cp $out ru.zara.local.CommandsTest
 java -ea -cp $out ru.zara.local.TransferTest
 python3 tests/apk.py "$S/Zara-arm64-v8a.apk"
+python3 tests/privacy.py "$S/Zara-arm64-v8a.apk"
+python3 tests/install.py "$S/Zara-arm64-v8a.apk"

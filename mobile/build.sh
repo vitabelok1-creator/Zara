@@ -28,6 +28,7 @@ zip -q -X -0 raw.apk classes.dex assets/ru.zip
 # The PIE server must run from nativeLibraryDir. The manifest requests extraction.
 zip -q -X -9 raw.apk assets/*.txt lib/*/*.so
 "$B/zipalign" -P 16 -f 4 raw.apk aligned.apk
+(cd "$OLDPWD" && SDK="$S" python3 tests/privacy.py "$O/aligned.apk")
 "$B/apksigner" sign --ks "${ZARA_KEYSTORE:-$S/../signing/zara.p12}" \
   --ks-pass "file:${ZARA_PASSWORD_FILE:-$S/../signing/password}" \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \

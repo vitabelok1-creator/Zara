@@ -4,9 +4,6 @@ import android.app.*;
 import android.content.*;
 import android.media.*;
 import android.os.*;
-import android.provider.Settings;
-import android.view.*;
-import android.widget.*;
 import java.io.*;
 import java.util.zip.*;
 import org.json.*;
@@ -18,7 +15,7 @@ public class Listen extends Service {
   static volatile boolean mute;
   static volatile String pending;
   volatile boolean stop, once;
-  TextView pill;
+
   Handler ui = new Handler(Looper.getMainLooper());
   static Model model;
 
@@ -40,34 +37,18 @@ public class Listen extends Service {
     Speech.init(this);
     live = this;
     once = i.getBooleanExtra("once", false);
-    startForeground(1, Fetch.note(this, once ? "Зара слушает" : "Зара работает в фоновом режиме"));
-    if (!once && Settings.canDrawOverlays(this)) {
-      pill = new TextView(this);
-      pill.setTextColor(-1);
-      pill.setPadding(26, 12, 26, 12);
-      android.graphics.drawable.GradientDrawable d =
-          new android.graphics.drawable.GradientDrawable();
-      d.setColor(0xe628272e);
-      d.setCornerRadius(70);
-      pill.setBackground(d);
-      WindowManager.LayoutParams p =
-          new WindowManager.LayoutParams(
-              -2,
-              -2,
-              2038,
-              WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                  | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-              -3);
-      p.gravity = Gravity.TOP | Gravity.END;
-      p.y = 120;
-      p.x = 16;
-      pill.setOnClickListener(v -> open());
-      try {
-        getSystemService(WindowManager.class).addView(pill, p);
-      } catch (Exception e) {
-        pill = null;
-      }
+    if (!once && !canNotify(this)) {
+      stopSelf();
+      return START_NOT_STICKY;
     }
+    try {
+      startForeground(
+          1, Fetch.note(this, once ? "Зара слушает" : "Зара работает в фоновом режиме"));
+    } catch (SecurityException denied) {
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+    ui.post(visibleCheck);
     show("Подготовка голоса…");
     new Thread(
             () -> {
@@ -88,19 +69,30 @@ public class Listen extends Service {
     return START_NOT_STICKY;
   }
 
-  void open() {
-    startActivity(
-        new Intent(this, Main.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+  void show(String t) {
+    if (!stop) status = t;
   }
 
-  void show(String t) {
-    status = t;
-    ui.post(
-        () -> {
-          if (pill != null) pill.setText(t);
-        });
+  static boolean canNotify(Context context) {
+    NotificationManager manager = context.getSystemService(NotificationManager.class);
+    NotificationChannel channel = manager.getNotificationChannel("voice");
+    return manager.areNotificationsEnabled()
+        && (channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE);
   }
+
+  private final Runnable visibleCheck =
+      new Runnable() {
+        @Override
+        public void run() {
+          if (stop || live != Listen.this) return;
+          if (!once && !canNotify(Listen.this)) {
+            stop = true;
+            stopSelf();
+            return;
+          }
+          ui.postDelayed(this, 1500);
+        }
+      };
 
   public void onDestroy() {
     stop = true;
@@ -108,7 +100,7 @@ public class Listen extends Service {
       live = null;
       if (!status.startsWith("Не удалось")) status = "";
     }
-    if (pill != null) getSystemService(WindowManager.class).removeView(pill);
+    ui.removeCallbacks(visibleCheck);
     super.onDestroy();
   }
 
@@ -170,9 +162,8 @@ public class Listen extends Service {
           if (n <= 0) throw new IOException();
           long now = System.currentTimeMillis();
           if (once && now > end) return;
-          if (mute
-              || (!once
-                  && getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())) {
+          if (getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+          if (mute) {
             rec.reset();
             wake.reset();
             continue;

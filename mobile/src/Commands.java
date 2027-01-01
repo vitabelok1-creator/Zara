@@ -21,6 +21,7 @@ class Commands {
       case "открой телеграм":
       case "запусти телеграм":
         return "org.telegram.messenger";
+      case "открой whatsapp":
       case "открой ватсап":
       case "открой вотсап":
         return "com.whatsapp";
@@ -41,15 +42,5 @@ class Commands {
                     + " )?(?:ютубе?|youtube)|ютуб|youtube)[: ,]+(.+)$")
             .matcher(t);
     return m.matches() ? m.group(1).trim() : null;
-  }
-
-  static boolean video(String label) {
-    String t = clean(label);
-    if (t.length() > 600
-        || t.matches(
-            "(?s).*(реклам|спонсор|sponsored|advertis|subscribe|подписаться|купить|скачать|отправить|комментар|плейлист|https?://|\\bad\\b).*"))
-      return false;
-    return t.matches("(?s).*(просмотр|views?).*")
-        && t.matches("(?s).*([0-9]+:[0-9]{2}|[0-9]+ (минут|секунд|час|minute|second|hour)).*");
   }
 }

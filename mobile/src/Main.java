@@ -3,7 +3,6 @@ package ru.zara.local;
 import android.app.*;
 import android.content.*;
 import android.graphics.drawable.*;
-import android.media.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -170,6 +169,11 @@ public class Main extends Activity {
     scroll.addView(items);
     body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     info = label("", 13, 0xffb7b7bf);
+    info.setBackground(bg(grey));
+    info.setOnClickListener(
+        v -> {
+          if (Listen.live != null) listen(false);
+        });
     body.addView(info, -1, -2);
     if (n == 2) {
       items.addView(label("Настройки", 24, -1));
@@ -199,7 +203,13 @@ public class Main extends Activity {
                 }
             });
       else items.addView(label("Модель установлена", 15, accent));
-      add("Настроить разрешения", () -> permissions());
+      items.addView(
+          label(
+              "Текстовый чат работает без микрофона. Микрофон нужен для распознавания речи. Для"
+                  + " работы в фоне нужно видимое уведомление с кнопкой выключения.",
+              14,
+              0xffbdbdc5));
+      add("Настроить разрешения", this::permissions);
       add(
           "Фон • " + (prefs.getBoolean("black", false) ? "чёрный" : "графит"),
           () -> {
@@ -208,16 +218,16 @@ public class Main extends Activity {
             root.setBackgroundColor(dark ? 0xff000000 : 0xff0c0c0e);
             page(2);
           });
-      add("Панель YouTube • по желанию", this::access);
+
       add(
           Listen.live == null ? "Слушать «Зара» в фоне" : "Выключить микрофон",
           () -> {
-            listen(false);
+            confirmListening();
           });
       items.addView(
           label(
-              "В фоне микрофон обрабатывает речь на телефоне. Скажите «Зара», затем вопрос. Ответ"
-                  + " сохранится в чате. Для озвучивания нужен офлайн-голос Android.",
+              "Речь распознаётся на телефоне. Скажите «Зара», дождитесь отклика и задайте вопрос."
+                  + " Ответ сохранится в чате. Для озвучивания нужен офлайн-голос Android.",
               14,
               0xffbbbbbb));
       add(
@@ -254,29 +264,14 @@ public class Main extends Activity {
     else {
       items.addView(label("Управление", 23, -1));
       add("Поиск в YouTube", () -> youtube(input.getText().toString()));
-      add("Выбрать приложение", this::apps);
-      add("Панель YouTube", this::access);
-      add(
-          "Таймер",
-          () ->
-              new TimePickerDialog(
-                      this, (v, hour, min) -> timer(hour * 3600 + min * 60), 0, 5, true)
-                  .show());
-      add(
-          "Будильник",
-          () ->
-              new TimePickerDialog(this, (v, hour, min) -> alarm(hour * 60 + min), 7, 0, true)
-                  .show());
       for (String t :
           new String[] {
             "Открой камеру",
             "Открой Телеграм",
             "Открой Ютуб",
             "Открой Хром",
-            "Громче",
-            "Тише",
-            "Пауза",
-            "Следующий трек"
+            "Открой часы",
+            "Открой WhatsApp"
           }) add(t, () -> command(t));
       add(
           "Скопировать черновик",
@@ -449,56 +444,15 @@ public class Main extends Activity {
     }
   }
 
-  void apps() {
-    android.content.pm.PackageManager pm = getPackageManager();
-    Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-    List<android.content.pm.ResolveInfo> list = new ArrayList<>(pm.queryIntentActivities(i, 0));
-    list.removeIf(
-        r -> !r.activityInfo.exported || r.activityInfo.packageName.equals(getPackageName()));
-    list.sort(new android.content.pm.ResolveInfo.DisplayNameComparator(pm));
-    String[] names = new String[list.size()];
-    for (int j = 0; j < names.length; j++) names[j] = list.get(j).loadLabel(pm).toString();
-    new AlertDialog.Builder(this)
-        .setTitle("Открыть приложение")
-        .setItems(
-            names,
-            (d, k) -> {
-              android.content.pm.ActivityInfo a = list.get(k).activityInfo;
-              launch(
-                  new Intent(i)
-                      .setClassName(a.packageName, a.name)
-                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            })
-        .show();
-  }
-
-  void access() {
-    new AlertDialog.Builder(this)
-        .setTitle("Панель YouTube")
-        .setMessage(
-            "Зара получит доступ к элементам экрана YouTube. После каждого подтверждённого поиска"
-                + " панель работает 2 минуты. Стрелки прокручивают список, «Ввод» вставляет запрос"
-                + " в активное поле поиска, «Видео» показывает название, ▶ открывает выбранный"
-                + " ролик. Данные экрана остаются на устройстве. Панель необязательна. Отключить"
-                + " службу можно в специальных возможностях.")
-        .setPositiveButton(
-            "Спец. возможности",
-            (d, w) -> launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
-        .setNegativeButton("Закрыть", null)
-        .show();
-  }
-
   void youtube(String raw) {
     EditText e = new EditText(this);
     e.setSingleLine(true);
     e.setHint("Что найти?");
     e.setText(raw.trim());
-    boolean panel = Video.current != null;
+
     new AlertDialog.Builder(this)
         .setTitle("Поиск в YouTube")
-        .setMessage(
-            "Запрос будет передан YouTube. Нужен интернет."
-                + (panel ? " Панель управления включится на 2 минуты." : ""))
+        .setMessage("При нажатии «Искать» запрос откроется в YouTube или браузере. Нужен интернет.")
         .setView(e)
         .setPositiveButton(
             "Искать",
@@ -515,54 +469,26 @@ public class Main extends Activity {
                               .buildUpon()
                               .appendQueryParameter("search_query", q)
                               .build())
-                      .setPackage(Video.PKG);
+                      .setPackage("com.google.android.youtube");
               if (intent.resolveActivity(getPackageManager()) == null) {
                 intent.setPackage(null);
                 launch(intent);
                 return;
               }
-              if (panel && Video.current != null) Video.current.begin(q);
+
               launch(intent);
             })
         .setNegativeButton("Отмена", null)
         .show();
   }
 
-  void alarm(int minutes) {
-    launch(
-        new Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
-            .putExtra(android.provider.AlarmClock.EXTRA_HOUR, minutes / 60)
-            .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minutes % 60)
-            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false));
-  }
-
-  void timer(int seconds) {
-    if (seconds <= 0) {
-      toast("Укажите время");
-      return;
-    }
-    launch(
-        new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
-            .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
-            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false));
-  }
-
   void command(String t) {
-    int seconds = Fast.timer(t), minutes = Fast.alarm(t);
-    if (seconds > 0) {
-      timer(seconds);
-      return;
-    }
-    if (minutes >= 0) {
-      alarm(minutes);
-      return;
-    }
     String query = Commands.search(t);
     if (query != null) {
       youtube(query);
       return;
     }
-    AudioManager a = getSystemService(AudioManager.class);
+
     String pkg = Commands.app(t);
     if (pkg != null) {
       launch(getPackageManager().getLaunchIntentForPackage(pkg));
@@ -572,14 +498,8 @@ public class Main extends Activity {
       case "открой камеру":
         launch(new Intent("android.media.action.STILL_IMAGE_CAMERA"));
         break;
-      case "громче":
-      case "тише":
-        a.adjustStreamVolume(3, Commands.clean(t).equals("тише") ? -1 : 1, 1);
-        break;
-      case "пауза":
-      case "следующий трек":
-        int key = Commands.clean(t).equals("пауза") ? 127 : 87;
-        for (int i = 0; i < 2; i++) a.dispatchMediaKeyEvent(new KeyEvent(i, key));
+      case "открой часы":
+        launch(new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS));
         break;
       default:
         input.setText(t);
@@ -596,19 +516,8 @@ public class Main extends Activity {
       requestPermissions(new String[] {"android.permission.RECORD_AUDIO"}, 1);
     else if (Build.VERSION.SDK_INT >= 33 && !granted("POST_NOTIFICATIONS"))
       requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
-    else if (!Settings.canDrawOverlays(this))
-      new AlertDialog.Builder(this)
-          .setMessage("Разрешить компактную капсулу поверх приложений? Это необязательно.")
-          .setPositiveButton(
-              "Открыть",
-              (d, w) ->
-                  launch(
-                      new Intent(
-                          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                          Uri.parse("package:" + getPackageName()))))
-          .setNegativeButton("Пропустить", null)
-          .show();
-    else toast("Разрешения настроены");
+    else if (!Listen.canNotify(this)) notificationHelp();
+    else toast("Разрешения настроены. Микрофон включается отдельно.");
   }
 
   public void onRequestPermissionsResult(int code, String[] p, int[] result) {
@@ -617,11 +526,40 @@ public class Main extends Activity {
       return;
     }
     if (result.length > 0 && result[0] == 0) permissions();
-    else
-      launch(
-          new Intent(
-              Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-              Uri.parse("package:" + getPackageName())));
+    else toast("Доступ не предоставлен. Текстовый чат доступен.");
+  }
+
+  void notificationHelp() {
+    new AlertDialog.Builder(this)
+        .setTitle("Фоновый режим выключен")
+        .setMessage(
+            "Для фоновой работы нужно видимое уведомление «Микрофон Зары». Проверьте настройки"
+                + " уведомлений.")
+        .setPositiveButton(
+            "Уведомления",
+            (d, w) ->
+                launch(
+                    new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())))
+        .setNegativeButton("Отмена", null)
+        .show();
+  }
+
+  void confirmListening() {
+    if (Listen.live != null) {
+      listen(false);
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Слушать «Зара» в фоне?")
+        .setMessage(
+            "Даже в другом приложении микрофон будет обрабатывать речь на устройстве. Записи звука"
+                + " не сохраняются. После активации распознанный вопрос и ответ останутся в"
+                + " истории. Для остановки нажмите «Выключить» в уведомлении. При блокировке"
+                + " телефона микрофон отключится.")
+        .setPositiveButton("Включить", (d, w) -> listen(false))
+        .setNegativeButton("Отмена", null)
+        .show();
   }
 
   void listen(boolean once) {
@@ -638,6 +576,10 @@ public class Main extends Activity {
     if (!granted("RECORD_AUDIO")
         || (!once && Build.VERSION.SDK_INT >= 33 && !granted("POST_NOTIFICATIONS"))) {
       permissions();
+      return;
+    }
+    if (!once && !Listen.canNotify(this)) {
+      notificationHelp();
       return;
     }
     if (once && Listen.live != null) {
@@ -688,13 +630,18 @@ public class Main extends Activity {
                   : !Listen.status.isEmpty()
                       ? Listen.status
                       : Fetch.running || page == 2 ? Fetch.status : "";
+          if (Listen.live != null) s = (s.isEmpty() ? "Микрофон включён" : s) + "  •  Выключить";
           info.setText(s);
           info.setVisibility(s.isEmpty() ? 8 : 0);
           if (!Chat.busy && Listen.pending != null) {
             String q = Listen.pending;
             Listen.pending = null;
             if (page == 2) page(0);
-            submit(q);
+            if (page == 1) {
+              input.setText(q);
+              input.setSelection(input.length());
+              toast("Проверьте команду и нажмите стрелку.");
+            } else submit(q);
           }
           h.postDelayed(this, 350);
         }
@@ -712,6 +659,7 @@ public class Main extends Activity {
   protected void onPause() {
     active = null;
     visible = false;
+    if (Listen.live != null && Listen.live.once) stopService(new Intent(this, Listen.class));
     h.removeCallbacks(tick);
     super.onPause();
   }
