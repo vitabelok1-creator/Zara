@@ -42,6 +42,16 @@ public final class Probe extends Instrumentation {
     for (int i = 0; i < 1200 && !Speech.speaking.isEmpty(); i++) SystemClock.sleep(250);
   }
 
+  void awaitButton(Main a, String name) {
+    boolean[] present = {false};
+    for (int j = 0; j < 200; j++) {
+      runOnMainSync(() -> present[0] = find(a.getWindow().getDecorView(), name) != null);
+      if (present[0]) return;
+      SystemClock.sleep(100);
+    }
+    throw new AssertionError("button timeout " + name);
+  }
+
   public void onStart() {
     Bundle result = new Bundle();
     try {
@@ -103,6 +113,7 @@ public final class Probe extends Instrumentation {
       if (!Speech.speaking.isEmpty()) throw new AssertionError("text must be silent");
       runOnMainSync(() -> click(a, "Слушать"));
       awaitAudio();
+      awaitButton(a, "▷  Слушать");
       runOnMainSync(
           () -> {
             click(a, "Слушать");
