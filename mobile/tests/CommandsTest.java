@@ -20,6 +20,18 @@ class CommandsTest {
     assert !Commands.activate("зара", 0.492801);
     assert !Commands.activate("[unk] зара", 1);
     assert Commands.activate("зара [unk]", .86);
-    System.out.println("18 command assertions passed");
+    String about = Fast.reply("Расскажи о себе и своих возможностях");
+    assert about != null && about.startsWith("Я Зара");
+    assert about.contains("После загрузки модели") && about.contains("«Управление»");
+    assert about.equals(Fast.reply("Кто ты?"));
+    assert about.equals(Fast.reply("  ЧТО  ТЫ УМЕЕШЬ?! "));
+    assert about.equals(Fast.reply("Зара, расскажи о себе и о своих возможностях…"));
+    assert about.equals(Fast.reply(Commands.wake("Зара, что ты умеешь?")));
+    assert Fast.reply("Объясни, как работает нейросеть") == null;
+    assert Fast.reply("Кто ты по профессии?") == null;
+    assert Fast.reply("Что ты умеешь делать с текстом?") == null;
+    assert Fast.reply("Расскажи о себе и своих возможностях на английском") == null;
+    assert "42".equals(Fast.reply("6*7"));
+    System.out.println("29 command assertions passed");
   }
 }

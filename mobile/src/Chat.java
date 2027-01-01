@@ -26,7 +26,7 @@ class Chat {
       case "сколько заряда":
         return "Заряд " + c.getSystemService(BatteryManager.class).getIntProperty(4) + "%";
       default:
-        return Fast.calculate(t);
+        return Fast.reply(t);
     }
   }
 

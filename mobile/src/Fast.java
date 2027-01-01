@@ -10,6 +10,23 @@ class Fast {
               + " *([+×*/÷−-]|плюс|минус|умножить на|разделить на)"
               + " *(-?[0-9]{1,12}(?:[.,][0-9]{1,6})?)$");
 
+  static String reply(String raw) {
+    String question = Commands.clean(raw).replaceAll("[\\s\\p{Zs}]+", " ").trim();
+    switch (question.replaceFirst("^зара[, ]+", "").replaceFirst("[.!?… ]+$", "")) {
+      case "кто ты":
+      case "что ты умеешь":
+      case "расскажи о себе":
+      case "расскажи о своих возможностях":
+      case "расскажи о себе и своих возможностях":
+      case "расскажи о себе и о своих возможностях":
+        return "Я Зара, твоя голосовая помощница. Могу назвать время, дату и заряд батареи,"
+            + " решить простой пример. В разделе «Управление» могу открыть некоторые приложения."
+            + " После загрузки модели отвечаю на вопросы по-русски без интернета.";
+      default:
+        return calculate(raw);
+    }
+  }
+
   static String calculate(String raw) {
     Matcher m = MATH.matcher(Commands.clean(raw));
     if (!m.matches()) return null;
