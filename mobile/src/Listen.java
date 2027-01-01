@@ -29,6 +29,7 @@ public class Listen extends Service {
   public int onStartCommand(Intent i, int flags, int id) {
     if ("stop".equals(i.getAction())) {
       stop = true;
+      Speech.stop();
       stopSelf();
       return START_NOT_STICKY;
     }
@@ -103,7 +104,10 @@ public class Listen extends Service {
 
   public void onDestroy() {
     stop = true;
-    if (live == this) live = null;
+    if (live == this) {
+      live = null;
+      if (!status.startsWith("Не удалось")) status = "";
+    }
     if (pill != null) getSystemService(WindowManager.class).removeView(pill);
     super.onDestroy();
   }
@@ -145,6 +149,7 @@ public class Listen extends Service {
     try (Recognizer rec = new Recognizer(load(this), 16000f);
         Recognizer wake = new Recognizer(model, 16000f, "[\"зара\",\"[unk]\"]")) {
       if (stop) return;
+      wake.setWords(true);
       AudioRecord a =
           new AudioRecord(
               MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -153,16 +158,21 @@ public class Listen extends Service {
               2,
               Math.max(16384, AudioRecord.getMinBufferSize(16000, 16, 2)));
       try {
+        if (a.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException();
         a.startRecording();
+        if (a.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException();
         short[] b = new short[1600];
         long end = System.currentTimeMillis() + 18000;
         show(once ? "Слушаю…" : "Скажите «Зара»");
         while (!stop) {
           int n = a.read(b, 0, b.length);
+          if (stop) return;
           if (n <= 0) throw new IOException();
           long now = System.currentTimeMillis();
           if (once && now > end) return;
-          if (mute) {
+          if (mute
+              || (!once
+                  && getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())) {
             rec.reset();
             wake.reset();
             continue;
@@ -174,8 +184,13 @@ public class Listen extends Service {
           }
           boolean complete = rec.acceptWaveForm(b, n);
           if (!once && armed == 0 && wake.acceptWaveForm(b, n)) {
-            String hit = new JSONObject(wake.getResult()).optString("text", "");
-            if (hit.equals("зара") || hit.equals("зара [unk]")) {
+            JSONObject result = new JSONObject(wake.getResult());
+            JSONArray words = result.optJSONArray("result");
+            double confidence =
+                words != null && words.optJSONObject(0) != null
+                    ? words.optJSONObject(0).optDouble("conf", 0)
+                    : 0;
+            if (Commands.activate(result.optString("text", ""), confidence)) {
               if (complete) {
                 String full = Commands.wake(new JSONObject(rec.getResult()).optString("text", ""));
                 if (full != null && !full.isEmpty()) {
@@ -194,7 +209,7 @@ public class Listen extends Service {
           }
           if (!complete) continue;
           String t = new JSONObject(rec.getResult()).optString("text", "").trim();
-          if (t.isEmpty()) continue;
+          if (t.isEmpty() || (!once && armed == 0)) continue;
           String q = Commands.wake(t);
           if (q == null) {
             if (!once && armed == 0) continue;
@@ -220,8 +235,6 @@ public class Listen extends Service {
           }
           final String question = q;
           ui.post(() -> ask(question));
-          getSystemService(NotificationManager.class)
-              .notify(1, Fetch.note(this, "Зара работает в фоновом режиме").clone());
         }
       } finally {
         a.release();
@@ -230,13 +243,15 @@ public class Listen extends Service {
   }
 
   void ask(String q) {
-    if (stop || Chat.busy) return;
+    if (stop || Chat.busy || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())
+      return;
     String fast = Chat.quick(this, q);
     if (fast == null && !Fetch.model(this).exists()) {
       show("Нужна модель");
       Speech.say(this, "Сначала скачайте модель в настройках");
       return;
     }
+    Brain.cancel = false;
     Chat.busy = true;
     show("Зара думает…");
     JSONArray a = Chat.read(this).put(Chat.msg("user", q));
@@ -251,10 +266,12 @@ public class Listen extends Service {
                       if (Main.active != null) Main.active.refresh();
                       if (!stop) {
                         show("Скажите «Зара»");
-                        Speech.say(this, answer);
+                        if (!getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())
+                          Speech.say(this, answer);
                       }
                     });
               } catch (Exception e) {
+                Brain.close();
                 ui.post(
                     () -> {
                       Chat.busy = false;

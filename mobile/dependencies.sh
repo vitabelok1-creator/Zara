@@ -10,6 +10,7 @@ google=https://dl.google.com/android/repository
 maven=https://repo.maven.apache.org/maven2
 download $google/platform-35_r02.zip platform.zip
 download $google/build-tools_r35_linux.zip tools.zip
+download $maven/org/json/json/20240303/json-20240303.jar json.jar
 download $maven/org/eclipse/jdt/ecj/3.39.0/ecj-3.39.0.jar ecj.jar
 download https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.7.18/r8-8.7.18.jar r8.jar
 download $maven/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar vosk.aar

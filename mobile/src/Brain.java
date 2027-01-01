@@ -9,7 +9,15 @@ import java.util.UUID;
 import org.json.*;
 
 class Brain {
-  static Process server;
+  static volatile Process server;
+  static volatile boolean cancel;
+
+  static void interrupt() {
+    cancel = true;
+    Process p = server;
+    if (p != null) new Thread(p::destroy).start();
+  }
+
   static String key;
 
   static synchronized void close() {
@@ -71,7 +79,12 @@ class Brain {
     return sock;
   }
 
-  static synchronized String answer(Context c, JSONArray history) throws Exception {
+  static String answer(Context c, JSONArray history) throws Exception {
+    return answer(c, history, null);
+  }
+
+  static synchronized String answer(
+      Context c, JSONArray history, java.util.function.Consumer<String> update) throws Exception {
     File sock = ensure(c);
     JSONArray msgs =
         new JSONArray()
@@ -92,12 +105,14 @@ class Brain {
     byte[] body =
         new JSONObject()
             .put("messages", msgs)
+            .put("stream", true)
             .put("max_tokens", 480)
             .put("temperature", 0.55)
             .put("chat_template_kwargs", new JSONObject().put("enable_thinking", false))
             .toString()
             .getBytes(UTF_8);
     for (int attempts = 0; attempts < 180; attempts++) {
+      if (cancel) throw new InterruptedIOException();
       if (!server.isAlive()) throw new IOException("Движок остановился");
       try (LocalSocket s = new LocalSocket()) {
         try {
@@ -111,39 +126,22 @@ class Brain {
         OutputStream o = s.getOutputStream();
         o.write(
             ("POST /v1/chat/completions HTTP/1.1\r\n"
-                 + "Host: localhost\r\n"
-                 + "Connection: close\r\n"
-                 + "Content-Type: application/json\r\n"
-                 + "Authorization: Bearer "
+                    + "Host: localhost\r\n"
+                    + "Connection: close\r\n"
+                    + "Content-Type: application/json\r\n"
+                    + "Authorization: Bearer "
                     + key
                     + "\r\nContent-Length: "
                     + body.length
                     + "\r\n\r\n")
                 .getBytes(UTF_8));
         o.write(body);
-        BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), UTF_8));
-        String line = r.readLine();
-        if (line != null && line.contains(" 503 ")) {
+        String answer = Stream.read(s.getInputStream(), update);
+        if (answer == null) {
           Thread.sleep(500);
           continue;
         }
-        if (line == null || !line.contains(" 200 ")) throw new IOException("Ошибка ответа");
-        StringBuilder b = new StringBuilder();
-        while ((line = r.readLine()) != null)
-          if (line.startsWith("{")) {
-            b.append(line);
-            break;
-          }
-        String a =
-            new JSONObject(b.toString())
-                .getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .getString("content")
-                .replaceAll("(?s)<think>.*?</think>", "")
-                .trim();
-        if (a.isEmpty()) throw new IOException("Пустой ответ");
-        return a;
+        return answer;
       }
     }
     throw new IOException("Долгий запуск");

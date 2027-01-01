@@ -24,6 +24,10 @@ public class Main extends Activity {
   boolean visible;
   static Main active;
   int page;
+  TextView liveText, send;
+  static boolean chatRequest;
+  static volatile String partial = "";
+  final String[] drafts = {"", ""};
   boolean downloading, installed, listening, tts;
   Handler h = new Handler(Looper.getMainLooper());
   static final int grey = 0xff202024, accent = 0xffbb95ff;
@@ -85,7 +89,7 @@ public class Main extends Activity {
     }
     getWindow().setDecorFitsSystemWindows(false);
     root = box(1);
-    root.setBackgroundColor(0xff0c0c0e);
+    root.setBackgroundColor(prefs.getBoolean("black", false) ? 0xff000000 : 0xff0c0c0e);
     root.setOnApplyWindowInsetsListener(
         (v, i) -> {
           android.graphics.Insets a =
@@ -150,6 +154,11 @@ public class Main extends Activity {
     installed = Fetch.model(this).exists();
     listening = Listen.live != null;
     tts = Speech.ready;
+    if (page < 2) drafts[page] = input.getText().toString();
+    if (n < 2 && n != page) {
+      input.setText(drafts[n]);
+      input.setSelection(input.length());
+    }
     page = n;
     body.removeAllViews();
     body.setAlpha(.55f);
@@ -182,10 +191,24 @@ public class Main extends Activity {
             () -> {
               Intent f = new Intent(this, Fetch.class);
               if (Fetch.running) startService(f.setAction("stop"));
-              else startForegroundService(f);
+              else
+                try {
+                  startForegroundService(f);
+                } catch (RuntimeException restricted) {
+                  toast("Загрузка пока недоступна. Откройте приложение снова.");
+                }
             });
       else items.addView(label("Модель установлена", 15, accent));
       add("Настроить разрешения", () -> permissions());
+      add(
+          "Фон • " + (prefs.getBoolean("black", false) ? "чёрный" : "графит"),
+          () -> {
+            boolean dark = !prefs.getBoolean("black", false);
+            prefs.edit().putBoolean("black", dark).apply();
+            root.setBackgroundColor(dark ? 0xff000000 : 0xff0c0c0e);
+            page(2);
+          });
+      add("Панель YouTube • по желанию", this::access);
       add(
           Listen.live == null ? "Слушать «Зара» в фоне" : "Выключить микрофон",
           () -> {
@@ -201,16 +224,49 @@ public class Main extends Activity {
           "Озвучивать ответы • " + (sound() ? "да" : "нет"),
           () -> {
             prefs.edit().putBoolean("sound", !sound()).apply();
+            if (!sound()) Speech.stop();
             page(2);
           });
+      if (Speech.ready) {
+        add("Проверить голос Зары", () -> Speech.speak("Привет! Я Зара. Я рядом и готова помочь."));
+        add(
+            "Голоса без интернета",
+            () -> {
+              String[] choices = new String[Speech.voices.size()];
+              for (int v = 0; v < choices.length; v++) choices[v] = Speech.voices.get(v).getName();
+              new AlertDialog.Builder(this)
+                  .setTitle("Русский голос")
+                  .setItems(
+                      choices,
+                      (d, index) -> {
+                        Speech.select(this, index);
+                        Speech.speak("Привет! Так звучит мой голос.");
+                      })
+                  .show();
+            });
+      }
       add(
-          "Выбрать русский голос Android",
+          "Настройки синтеза Android",
           () -> launch(new Intent("com.android.settings.TTS_SETTINGS")));
       return;
     }
     if (n == 0) render();
     else {
       items.addView(label("Управление", 23, -1));
+      add("Поиск в YouTube", () -> youtube(input.getText().toString()));
+      add("Выбрать приложение", this::apps);
+      add("Панель YouTube", this::access);
+      add(
+          "Таймер",
+          () ->
+              new TimePickerDialog(
+                      this, (v, hour, min) -> timer(hour * 3600 + min * 60), 0, 5, true)
+                  .show());
+      add(
+          "Будильник",
+          () ->
+              new TimePickerDialog(this, (v, hour, min) -> alarm(hour * 60 + min), 7, 0, true)
+                  .show());
       for (String t :
           new String[] {
             "Открой камеру",
@@ -236,11 +292,25 @@ public class Main extends Activity {
     compose.setBackground(bg(grey));
     if (input.getParent() != null) ((ViewGroup) input.getParent()).removeView(input);
     input.setHint(n == 0 ? "Сообщение…" : "Команда или черновик…");
-    TextView mic = button("◉", () -> listen(true));
+    ImageButton mic = new ImageButton(this);
+    mic.setImageResource(getResources().getIdentifier("mic", "drawable", getPackageName()));
+    mic.setBackground(bg(grey));
+    mic.setMinimumWidth(dp(48));
+    mic.setMinimumHeight(dp(48));
+    mic.setOnClickListener(v -> listen(true));
     mic.setContentDescription("Голосовой ввод");
     compose.addView(mic);
     compose.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-    TextView send = button("↑", () -> submit(input.getText().toString()));
+    send =
+        button(
+            "↑",
+            () -> {
+              if (page == 0 && chatRequest) {
+                Brain.interrupt();
+                return;
+              }
+              submit(input.getText().toString());
+            });
     send.setTextColor(accent);
     send.setTextSize(23);
     send.setContentDescription("Отправить");
@@ -282,6 +352,10 @@ public class Main extends Activity {
       }
       items.addView(t, p);
     }
+    liveText = label(partial, 16, -1);
+    liveText.setGravity(Gravity.START);
+    liveText.setVisibility(partial.isEmpty() ? View.GONE : View.VISIBLE);
+    items.addView(liveText, -1, -2);
     scroll.post(() -> scroll.fullScroll(130));
   }
 
@@ -295,9 +369,13 @@ public class Main extends Activity {
 
   void submit(String raw) {
     String t = raw.trim();
-    if (t.isEmpty() || Chat.busy) return;
+    if (t.isEmpty()) return;
     if (page == 1) {
       command(t);
+      return;
+    }
+    if (Chat.busy) {
+      toast("Подождите ответа");
       return;
     }
     if (t.length() > 2000) {
@@ -319,20 +397,29 @@ public class Main extends Activity {
       reply(fast);
       return;
     }
+    Brain.cancel = false;
+    chatRequest = true;
     new Thread(
             () -> {
               try {
-                String a = Brain.answer(this, history);
+                String a = Brain.answer(this, history, value -> partial = value);
                 h.post(() -> reply(a));
               } catch (Exception e) {
                 Brain.close();
                 h.post(
                     () -> {
                       history.remove(history.length() - 1);
+                      partial = "";
                       Chat.busy = false;
-                      input.setText(t);
-                      render();
-                      toast("Не удалось получить ответ. Повторите запрос.");
+                      chatRequest = false;
+                      Main target = active == null ? this : active;
+                      if (target.page == 0 && target.input.length() == 0) target.input.setText(t);
+                      else if (target.drafts[0].isEmpty()) target.drafts[0] = t;
+                      target.refresh();
+                      target.toast(
+                          Brain.cancel
+                              ? "Ответ остановлен"
+                              : "Не удалось получить ответ. Повторите запрос.");
                     });
               }
             })
@@ -340,6 +427,8 @@ public class Main extends Activity {
   }
 
   void reply(String a) {
+    chatRequest = false;
+    partial = "";
     Chat.busy = false;
     history.put(Chat.msg("assistant", a));
     while (history.length() > 120) {
@@ -360,7 +449,119 @@ public class Main extends Activity {
     }
   }
 
+  void apps() {
+    android.content.pm.PackageManager pm = getPackageManager();
+    Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+    List<android.content.pm.ResolveInfo> list = new ArrayList<>(pm.queryIntentActivities(i, 0));
+    list.removeIf(
+        r -> !r.activityInfo.exported || r.activityInfo.packageName.equals(getPackageName()));
+    list.sort(new android.content.pm.ResolveInfo.DisplayNameComparator(pm));
+    String[] names = new String[list.size()];
+    for (int j = 0; j < names.length; j++) names[j] = list.get(j).loadLabel(pm).toString();
+    new AlertDialog.Builder(this)
+        .setTitle("Открыть приложение")
+        .setItems(
+            names,
+            (d, k) -> {
+              android.content.pm.ActivityInfo a = list.get(k).activityInfo;
+              launch(
+                  new Intent(i)
+                      .setClassName(a.packageName, a.name)
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            })
+        .show();
+  }
+
+  void access() {
+    new AlertDialog.Builder(this)
+        .setTitle("Панель YouTube")
+        .setMessage(
+            "Зара получит доступ к элементам экрана YouTube. После каждого подтверждённого поиска"
+                + " панель работает 2 минуты. Стрелки прокручивают список, «Ввод» вставляет запрос"
+                + " в активное поле поиска, «Видео» показывает название, ▶ открывает выбранный"
+                + " ролик. Данные экрана остаются на устройстве. Панель необязательна. Отключить"
+                + " службу можно в специальных возможностях.")
+        .setPositiveButton(
+            "Спец. возможности",
+            (d, w) -> launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+        .setNegativeButton("Закрыть", null)
+        .show();
+  }
+
+  void youtube(String raw) {
+    EditText e = new EditText(this);
+    e.setSingleLine(true);
+    e.setHint("Что найти?");
+    e.setText(raw.trim());
+    boolean panel = Video.current != null;
+    new AlertDialog.Builder(this)
+        .setTitle("Поиск в YouTube")
+        .setMessage(
+            "Запрос будет передан YouTube. Нужен интернет."
+                + (panel ? " Панель управления включится на 2 минуты." : ""))
+        .setView(e)
+        .setPositiveButton(
+            "Искать",
+            (d, w) -> {
+              String q = e.getText().toString().trim();
+              if (q.isEmpty() || q.length() > 250) {
+                toast("Введите от 1 до 250 символов");
+                return;
+              }
+              Intent intent =
+                  new Intent(
+                          Intent.ACTION_VIEW,
+                          Uri.parse("https://www.youtube.com/results")
+                              .buildUpon()
+                              .appendQueryParameter("search_query", q)
+                              .build())
+                      .setPackage(Video.PKG);
+              if (intent.resolveActivity(getPackageManager()) == null) {
+                intent.setPackage(null);
+                launch(intent);
+                return;
+              }
+              if (panel && Video.current != null) Video.current.begin(q);
+              launch(intent);
+            })
+        .setNegativeButton("Отмена", null)
+        .show();
+  }
+
+  void alarm(int minutes) {
+    launch(
+        new Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+            .putExtra(android.provider.AlarmClock.EXTRA_HOUR, minutes / 60)
+            .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minutes % 60)
+            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false));
+  }
+
+  void timer(int seconds) {
+    if (seconds <= 0) {
+      toast("Укажите время");
+      return;
+    }
+    launch(
+        new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+            .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false));
+  }
+
   void command(String t) {
+    int seconds = Fast.timer(t), minutes = Fast.alarm(t);
+    if (seconds > 0) {
+      timer(seconds);
+      return;
+    }
+    if (minutes >= 0) {
+      alarm(minutes);
+      return;
+    }
+    String query = Commands.search(t);
+    if (query != null) {
+      youtube(query);
+      return;
+    }
     AudioManager a = getSystemService(AudioManager.class);
     String pkg = Commands.app(t);
     if (pkg != null) {
@@ -411,6 +612,10 @@ public class Main extends Activity {
   }
 
   public void onRequestPermissionsResult(int code, String[] p, int[] result) {
+    if (code == 10) {
+      if (result.length > 0 && result[0] == 0) listen(true);
+      return;
+    }
     if (result.length > 0 && result[0] == 0) permissions();
     else
       launch(
@@ -423,7 +628,11 @@ public class Main extends Activity {
     Intent i = new Intent(this, Listen.class);
     if (!once && Listen.live != null) {
       stopService(i);
-      Speech.engine.stop();
+      Speech.stop();
+      return;
+    }
+    if (once && !granted("RECORD_AUDIO")) {
+      requestPermissions(new String[] {"android.permission.RECORD_AUDIO"}, 10);
       return;
     }
     if (!granted("RECORD_AUDIO")
@@ -432,18 +641,42 @@ public class Main extends Activity {
       return;
     }
     if (once && Listen.live != null) {
+      if (Listen.live.once) {
+        stopService(i);
+        return;
+      }
       Listen.live.manual();
       return;
     }
-    if (Speech.engine != null) Speech.engine.stop();
+    if (Speech.engine != null) Speech.stop();
     Listen.mute = false;
-    startForegroundService(i.putExtra("once", once));
+    try {
+      startForegroundService(i.putExtra("once", once));
+    } catch (RuntimeException restricted) {
+      toast("Откройте Зару и проверьте разрешение микрофона");
+    }
   }
 
   Runnable tick =
       new Runnable() {
         public void run() {
           if (!visible) return;
+          if (page == 0 && send != null) {
+            String expected = chatRequest ? "■" : "↑";
+            if (!expected.contentEquals(send.getText())) {
+              send.setText(expected);
+              send.setContentDescription(chatRequest ? "Остановить ответ" : "Отправить");
+            }
+          }
+          if (page == 0
+              && liveText != null
+              && !partial.isEmpty()
+              && !partial.contentEquals(liveText.getText())) {
+            boolean bottom = !scroll.canScrollVertically(1);
+            liveText.setText(partial);
+            liveText.setVisibility(View.VISIBLE);
+            if (bottom) scroll.post(() -> scroll.fullScroll(130));
+          }
           if ((page == 2
                   && (downloading != Fetch.running
                       || listening != (Listen.live != null)
@@ -451,7 +684,7 @@ public class Main extends Activity {
               || installed != Fetch.model(Main.this).exists()) page(page);
           String s =
               Chat.busy
-                  ? "Зара думает…"
+                  ? (partial.isEmpty() ? "Зара думает…" : "")
                   : !Listen.status.isEmpty()
                       ? Listen.status
                       : Fetch.running || page == 2 ? Fetch.status : "";
@@ -470,6 +703,7 @@ public class Main extends Activity {
   protected void onResume() {
     super.onResume();
     active = this;
+    if (!Speech.ready) Speech.refresh(this);
     visible = true;
     if (!Chat.busy) refresh();
     h.post(tick);

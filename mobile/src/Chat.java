@@ -10,6 +10,11 @@ class Chat {
 
   static String quick(Context c, String t) {
     switch (Commands.clean(t)) {
+      case "какое сегодня число":
+      case "какой сегодня день":
+      case "сегодняшняя дата":
+        return new java.text.SimpleDateFormat("EEEE, d MMMM yyyy", new java.util.Locale("ru", "RU"))
+            .format(new Date());
       case "привет":
       case "здравствуй":
       case "зара":
@@ -21,7 +26,7 @@ class Chat {
       case "сколько заряда":
         return "Заряд " + c.getSystemService(BatteryManager.class).getIntProperty(4) + "%";
       default:
-        return null;
+        return Fast.calculate(t);
     }
   }
 

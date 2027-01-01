@@ -15,6 +15,7 @@ public class Fetch extends Service {
   static volatile String status = "";
   static volatile boolean running;
   volatile boolean stop;
+  volatile HttpURLConnection connection;
 
   static File model(Context c) {
     return new File(c.getFilesDir(), "4b.gguf");
@@ -44,10 +45,16 @@ public class Fetch extends Service {
   }
 
   public int onStartCommand(Intent i, int flags, int id) {
-    if ("stop".equals(i.getAction())) stop = true;
-    else if (!running) {
+    if ("stop".equals(i.getAction())) {
+      stop = true;
+      status = "Пауза";
+      HttpURLConnection old = connection;
+      if (old != null) new Thread(old::disconnect).start();
+      if (!running) stopSelf();
+    } else if (!running) {
       running = true;
       stop = false;
+      status = "Подключаюсь…";
       startForeground(2, note(this, "Загрузка модели"));
       new Thread(
               () -> {
@@ -89,37 +96,31 @@ public class Fetch extends Service {
       long pos = f.length();
       if (f.getParentFile().getUsableSpace() < SIZE - pos + 134217728)
         throw new IOException("Недостаточно места");
-      HttpURLConnection c = (HttpURLConnection) new URL(URL_MODEL).openConnection();
-      c.setConnectTimeout(20000);
-      c.setReadTimeout(20000);
-      c.setRequestProperty("Accept-Encoding", "identity");
-      if (pos > 0) c.setRequestProperty("Range", "bytes=" + pos + "-");
-      int code = c.getResponseCode();
-      if (code == 200) pos = 0;
-      else if (code != 206
-          || !String.valueOf(c.getHeaderField("Content-Range")).startsWith("bytes " + pos + "-"))
-        throw new IOException("HTTP " + code);
-      try (InputStream in = c.getInputStream();
-          FileOutputStream out = new FileOutputStream(f, pos > 0)) {
-        int last = -1;
-        while (!stop && pos < SIZE) {
-          int k = in.read(buf);
-          if (k < 0) break;
-          out.write(buf, 0, k);
-          pos += k;
-          int pc = (int) (pos * 100 / SIZE);
-          if (last != pc) {
-            last = pc;
-            status = "Загрузка • " + pc + "%";
-            getSystemService(NotificationManager.class).notify(2, note(this, status));
-          }
+      for (int attempt = 0; attempt < 4 && !stop; attempt++) {
+        try {
+          connection = (HttpURLConnection) new URL(URL_MODEL).openConnection();
+          Transfer.receive(
+              f,
+              SIZE,
+              connection,
+              () -> stop,
+              pc -> {
+                status = "Загрузка • " + pc + "%";
+                getSystemService(NotificationManager.class).notify(2, note(this, status));
+              });
+          break;
+        } catch (IOException e) {
+          if (attempt == 3) throw new IOException("Проверьте сеть и продолжите скачивание");
+          status = "Повтор соединения • " + (attempt + 1) + "/3";
+          for (int k = 0; k < (12 << attempt) && !stop; k++) Thread.sleep(250);
+        } finally {
+          connection = null;
         }
-      } finally {
-        c.disconnect();
       }
     }
     if (stop || f.length() < SIZE) throw new IOException("Продолжите загрузку");
     status = "Проверяю модель";
+    getSystemService(NotificationManager.class).notify(2, note(this, status));
     MessageDigest d = MessageDigest.getInstance("SHA-256");
     try (InputStream in = new FileInputStream(f)) {
       int n;
