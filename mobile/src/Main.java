@@ -130,6 +130,7 @@ public class Main extends Activity {
     input.setBackground(null);
     page(0);
     Speech.init(this);
+    if (Speech.local()) Elena.prime(getApplicationContext());
     Brain.warm(getApplicationContext());
   }
 
@@ -307,7 +308,20 @@ public class Main extends Activity {
                     + (Speech.local() ? "Елена · RHVoice" : prefs.getString("voice", "Android")),
                 14,
                 accent));
-        add("Проверить голос Зары", () -> Speech.speak("Привет! Я Зара. Я рядом и готова помочь."));
+        add(
+            "Проверить голос Зары",
+            () -> {
+              Elena.log("Preview tap");
+              if (Speech.local()
+                  && prefs.getInt("pace", 97) == 97
+                  && Elena.preparing
+                  && Elena.preview == null) {
+                Speech.stop();
+                toast("Голос готовится. Нажмите ещё раз через несколько секунд.");
+                return;
+              }
+              Speech.speak(Elena.PREVIEW);
+            });
         add(
             "Голоса без интернета",
             () -> {
@@ -474,6 +488,7 @@ public class Main extends Activity {
                     page(2);
                     return;
                   }
+                  Elena.log("Listen tap");
                   Speech.speak(t.getText().toString(), index);
                 });
         playback.put(index, audio);

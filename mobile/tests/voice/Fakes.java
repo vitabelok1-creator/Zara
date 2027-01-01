@@ -11,7 +11,7 @@ class Main {
 class Elena {
   static void stop() {}
 
-  static void play(Context c, String text, String id, float rate) {
+  static void play(Context c, String text, String id, float rate, boolean manual) {
     throw new AssertionError();
   }
 }

@@ -248,16 +248,22 @@ class Speech {
       return;
     }
     if (local())
-      Elena.play(app, t, id, app.getSharedPreferences("local", 0).getInt("pace", 97) / 100f);
+      Elena.play(
+          app,
+          t,
+          id,
+          app.getSharedPreferences("local", 0).getInt("pace", 97) / 100f,
+          stream == null);
     else if (engine.speak(t, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
-      clear();
+      failed(id);
       return;
     }
-    h.postDelayed(
-        () -> {
-          if (id.equals(speaking) && !started) failed(id);
-        },
-        local() ? 5000 : 2500);
+    if (!local())
+      h.postDelayed(
+          () -> {
+            if (id.equals(speaking) && !started) failed(id);
+          },
+          2500);
     h.postDelayed(
         () -> {
           if (id.equals(speaking)) stop();
