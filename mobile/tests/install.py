@@ -27,7 +27,7 @@ def signatures(file):
 
 cert = signatures(apk)
 badging = invoke('aapt', 'dump', 'badging', apk)
-for line in ("package: name='ru.zara.mobile' versionCode='8'", "sdkVersion:'30'", "targetSdkVersion:'35'",
+for line in ("package: name='ru.zara.mobile' versionCode='9'", "sdkVersion:'30'", "targetSdkVersion:'35'",
              "launchable-activity: name='ru.zara.local.Main'", "application-label:'Зара 1.2'"):
     assert line in badging, line
 manifest = invoke('aapt','dump','xmltree',apk,'AndroidManifest.xml')
@@ -52,13 +52,15 @@ with zipfile.ZipFile(apk) as z, apk.open('rb') as raw:
             assert struct.unpack_from('<H', data,18)[0] == {'arm64-v8a':183,'x86_64':62}[arch]
             phoff, = struct.unpack_from('<Q',data,32)
             stride,count = struct.unpack_from('<HH',data,54)
+            legacy=info.filename.split('/')[-1] in ('libpytorch_jni_lite.so','libfbjni.so','libc++_shared.so')
+            required=4096 if legacy else 16384
             for i in range(count):
                 p = phoff + stride*i
                 if struct.unpack_from('<I',data,p)[0] == 1:
                     offset, addr = struct.unpack_from('<QQ',data,p+8)
                     alignment, = struct.unpack_from('<Q',data,p+48)
-                    assert alignment >= 16384 and (addr-offset)%16384==0
-            print(info.filename, 'extracted ELF 16K OK')
+                    assert alignment >= required and (addr-offset)%required==0
+            print(info.filename, 'ELF 4K only (PyTorch 2.1)' if legacy else 'ELF 16K OK')
     if len(sys.argv)>2:
         old=Path(sys.argv[2])
         signatures(old)

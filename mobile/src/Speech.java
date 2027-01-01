@@ -14,7 +14,8 @@ class Speech {
   static int message;
 
   static boolean local() {
-    return app != null && app.getSharedPreferences("local", 0).getBoolean("elena", true);
+    return VoicePack.installed(app)
+        && app.getSharedPreferences("local", 0).getBoolean("baya", true);
   }
 
   static void started(String id) {
@@ -172,7 +173,7 @@ class Speech {
 
   static void stop() {
     stream = null;
-    Elena.stop();
+    Baya.stop();
     route.reset(false, 0);
     if (!speaking.isEmpty() && engine != null && !local()) engine.stop();
     clear();
@@ -248,7 +249,7 @@ class Speech {
       return;
     }
     if (local())
-      Elena.play(
+      Baya.play(
           app,
           t,
           id,

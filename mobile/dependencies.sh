@@ -40,4 +40,12 @@ cmake -S llama.cpp-b12099 -B build-$abi -G Ninja \
  -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF
 cmake --build build-$abi --target llama-server -j4
-cd "$OLDPWD" && bash elena/prepare.sh
+download $maven/org/pytorch/pytorch_android_lite/2.1.0/pytorch_android_lite-2.1.0.aar lite.aar
+download $maven/com/facebook/fbjni/fbjni-java-only/0.2.2/fbjni-java-only-0.2.2.jar fb.jar
+download $maven/com/facebook/soloader/nativeloader/0.10.5/nativeloader-0.10.5.jar loader.jar
+sha256sum -c <<'HASH'
+6631f0010249852d0979b40690559361a7c4092d5ee4e2aebb2db87b0b1d0973  lite.aar
+7904e1c270fc2efafa7232001fbd5adb0521f624ee3a6e548d1efbcb5f30bcdf  fb.jar
+971ded86009c0ac56fb2275e128f852e7dcbc41a40cd799688f8a1aebde5195d  loader.jar
+HASH
+unzip -qo lite.aar -d lite

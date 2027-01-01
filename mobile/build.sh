@@ -13,19 +13,19 @@ case $ABI in
   *) echo "Unsupported ABI" >&2;exit 2;;
 esac
 mkdir -p "$O/classes" "$O/assets"
-java -jar "$S/ecj.jar" -nowarn -1.8 -bootclasspath "$A:$B/core-lambda-stubs.jar" -proc:none -cp "$A:$V/classes.jar:$J/classes.jar" -d "$O/classes" src/*.java
+java -jar "$S/ecj.jar" -nowarn -1.8 -bootclasspath "$A:$B/core-lambda-stubs.jar" -proc:none -cp "$A:$V/classes.jar:$J/classes.jar:$S/lite/classes.jar:$S/fb.jar:$S/loader.jar" -d "$O/classes" src/*.java
 "$B/aapt2" compile --dir res -o "$O/res.zip"
 "$B/aapt2" link -I "$A" --manifest AndroidManifest.xml -o "$O/raw.apk" "$O/res.zip"
 for arch in "${targets[@]}";do
   mkdir -p "$O/lib/$arch"
   cp "$V/jni/$arch/libvosk.so" "$J/jni/$arch/libjnidispatch.so" "$O/lib/$arch/"
-  cp "$S/elena-$arch" "$O/lib/$arch/libelena.so"
+  cp "$S/lite/jni/$arch/"*.so "$O/lib/$arch/"
   cp "$S/build-$arch/bin/llama-server" "$O/lib/$arch/libllama_server.so"
 done
-cp "$S/elena.zip" licenses/*.txt "$S/ru.zip" "$O/assets/"
+cp licenses/*.txt "$S/ru.zip" "$O/assets/"
 cd "$O"
-java -cp "$S/r8.jar" com.android.tools.r8.D8 --min-api 30 --lib "$A" --output . classes/ru/zara/local/*.class "$V/classes.jar" "$J/classes.jar"
-zip -q -X -0 raw.apk classes.dex assets/ru.zip assets/elena.zip
+java -cp "$S/r8.jar" com.android.tools.r8.D8 --min-api 30 --lib "$A" --output . classes/ru/zara/local/*.class "$V/classes.jar" "$J/classes.jar" "$S/lite/classes.jar" "$S/fb.jar" "$S/loader.jar"
+zip -q -X -0 raw.apk classes.dex assets/ru.zip
 # The PIE server must run from nativeLibraryDir. The manifest requests extraction.
 zip -q -X -9 raw.apk assets/*.txt lib/*/*.so
 "$B/zipalign" -P 16 -f 4 raw.apk aligned.apk

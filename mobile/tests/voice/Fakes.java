@@ -8,7 +8,13 @@ class Main {
   void toast(String text) {}
 }
 
-class Elena {
+class VoicePack {
+  static boolean installed(Context c) {
+    return false;
+  }
+}
+
+class Baya {
   static void stop() {}
 
   static void play(Context c, String text, String id, float rate, boolean manual) {

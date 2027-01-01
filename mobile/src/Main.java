@@ -130,7 +130,7 @@ public class Main extends Activity {
     input.setBackground(null);
     page(0);
     Speech.init(this);
-    if (Speech.local()) Elena.prime(getApplicationContext());
+
     Brain.warm(getApplicationContext());
   }
 
@@ -156,6 +156,10 @@ public class Main extends Activity {
 
   protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
+    if (code == 91 && result == RESULT_OK && data != null) {
+      VoicePack.install(this, data.getData());
+      return;
+    }
     if (code != 90 || result != RESULT_OK || data == null || data.getData() == null) return;
     String json = "[" + Chat.read(this) + "," + prefs.getString("archive", "[]") + "]";
     new Thread(
@@ -217,10 +221,7 @@ public class Main extends Activity {
               0xffcccccc));
       if (!Speech.ready && !Speech.local())
         items.addView(
-            label(
-                "Нет офлайн-голоса. Установите русскую речь в настройках синтеза Android.",
-                14,
-                accent));
+            label("Подключите голос Баи или установите русский офлайн-голос Android.", 14, accent));
       if (!Fetch.model(this).exists())
         add(
             Fetch.running ? "Приостановить" : "Скачать или продолжить • 2,74 ГБ",
@@ -259,11 +260,20 @@ public class Main extends Activity {
       items.addView(
           label(
               "Речь распознаётся на телефоне. Скажите «Зара», дождитесь отклика и задайте вопрос."
-                  + " Ответ сохранится в чате. Голос Елены встроен.",
+                  + " Ответ сохранится в чате. Бая работает без сети после подключения файла.",
               14,
               0xffbbbbbb));
       TextView speechTitle = label("Голос Зары", 20, -1);
       items.addView(speechTitle);
+      if (!VoicePack.installed(this)) {
+        add("Подключить Баю · ZIP", () -> VoicePack.choose(this));
+        items.addView(
+            label(
+                "Скачайте Baya-voice-v1.zip из ваших файлов один раз. Выберите его без распаковки."
+                    + " До подключения доступен только голос Android.",
+                14,
+                0xffbbbbbb));
+      }
       if (openVoice)
         scroll.post(
             () -> {
@@ -305,28 +315,55 @@ public class Main extends Activity {
         items.addView(
             label(
                 "Выбран голос • "
-                    + (Speech.local() ? "Елена · RHVoice" : prefs.getString("voice", "Android")),
+                    + (Speech.local()
+                        ? "Бая · Silero"
+                        : "Android · "
+                            + (Speech.ready
+                                ? prefs.getString("voice", "русский")
+                                : "голос не установлен")),
                 14,
                 accent));
         add(
             "Проверить голос Зары",
             () -> {
-              Elena.log("Preview tap");
-              if (Speech.local()
-                  && prefs.getInt("pace", 97) == 97
-                  && Elena.preparing
-                  && Elena.preview == null) {
-                Speech.stop();
-                toast("Голос готовится. Нажмите ещё раз через несколько секунд.");
+              if (!Speech.local() && !Speech.ready) {
+                VoicePack.choose(this);
                 return;
               }
-              Speech.speak(Elena.PREVIEW);
+              Baya.log("Preview tap");
+              Speech.speak("Привет, Виталий! Я Зара. Я рядом и готова помочь.");
+            });
+        add(
+            "Прочитать свой текст",
+            () -> {
+              if (!Speech.local() && !Speech.ready) {
+                VoicePack.choose(this);
+                return;
+              }
+              EditText line = new EditText(this);
+              line.setHint("Введите фразу для озвучки");
+              line.setFilters(
+                  new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(600)});
+              new AlertDialog.Builder(this)
+                  .setTitle("Проверить произношение")
+                  .setView(line)
+                  .setPositiveButton(
+                      "Слушать",
+                      (d, i) -> {
+                        String words = line.getText().toString().trim();
+                        if (!words.isEmpty()) {
+                          Baya.log("Custom tap");
+                          Speech.speak(words);
+                        }
+                      })
+                  .setNegativeButton("Отмена", null)
+                  .show();
             });
         add(
             "Голоса без интернета",
             () -> {
               String[] choices = new String[Speech.voices.size() + 1];
-              choices[0] = "Елена · встроенный голос";
+              choices[0] = "Бая · Silero";
               for (int v = 0; v < Speech.voices.size(); v++)
                 choices[v + 1] = Speech.voices.get(v).getName();
               new AlertDialog.Builder(this)
@@ -335,7 +372,11 @@ public class Main extends Activity {
                       choices,
                       (d, index) -> {
                         Speech.stop();
-                        prefs.edit().putBoolean("elena", index == 0).apply();
+                        if (index == 0 && !VoicePack.installed(this)) {
+                          VoicePack.choose(this);
+                          return;
+                        }
+                        prefs.edit().putBoolean("baya", index == 0).apply();
                         if (index > 0) Speech.select(this, index - 1);
                         voicePage = true;
                         page(2);
@@ -352,7 +393,8 @@ public class Main extends Activity {
           });
       items.addView(
           label(
-              "Елена • RHVoice, GPLv3. Синтез работает на телефоне без загрузки и интернета.",
+              "Бая · Silero Team v5_6_ru. Отдельный голосовой пакет CC BY-NC-SA 4.0. Только для"
+                  + " некоммерческого использования.",
               14,
               0xffbbbbbb));
       add(
@@ -488,7 +530,7 @@ public class Main extends Activity {
                     page(2);
                     return;
                   }
-                  Elena.log("Listen tap");
+                  Baya.log("Listen tap");
                   Speech.speak(t.getText().toString(), index);
                 });
         playback.put(index, audio);
@@ -810,6 +852,7 @@ public class Main extends Activity {
                       ? Listen.status
                       : Fetch.running || page == 2 ? Fetch.status : "";
           if (Listen.live != null) s = (s.isEmpty() ? "Микрофон включён" : s) + "  •  Выключить";
+          if (VoicePack.importing.get()) s = VoicePack.status;
           info.setText(s);
           info.setVisibility(s.isEmpty() ? 8 : 0);
           if (Listen.pending != null
