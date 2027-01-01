@@ -53,10 +53,10 @@ if __name__ == "__main__":
         tap("Меню")
         tap("Голос Зары")
         # Correlate the new button press. Never accept a historical pass.
-    previous=logs().count("Preview tap")
-    tap("Проверить голос Зары")
+        previous=logs().count("Preview tap")
+        tap("Проверить голос Зары")
         time.sleep(12)
         trace=logs()
         print(trace,flush=True)
-    assert trace.count("Preview tap")>previous, "No new preview tap"
+        assert trace.count("Preview tap")>previous, "No new preview tap"
         check(trace)
